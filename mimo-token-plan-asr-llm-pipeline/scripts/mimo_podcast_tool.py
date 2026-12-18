@@ -347,10 +347,23 @@ def extract_bilibili_bvid(url):
 # Media helpers
 # ============================================================
 
+def _audio_tool(name):
+    """Prefer a configured FFmpeg installation, including its matching ffprobe."""
+    configured = os.environ.get("FFMPEG_EXE")
+    if configured:
+        binary = Path(configured)
+        if name == "ffmpeg":
+            return str(binary)
+        sibling = binary.with_name("ffprobe.exe" if binary.suffix.lower() == ".exe" else "ffprobe")
+        if sibling.is_file():
+            return str(sibling)
+    return name + ".exe" if os.name == "nt" else name
+
+
 def get_audio_duration(audio_path):
     result = subprocess.run(
         [
-            "ffprobe", "-v", "error", "-show_entries", "format=duration",
+            _audio_tool("ffprobe"), "-v", "error", "-show_entries", "format=duration",
             "-of", "csv=p=0", str(audio_path),
         ],
         capture_output=True,
@@ -368,7 +381,7 @@ def get_audio_duration(audio_path):
 
 
 def check_ffmpeg():
-    return shutil.which("ffmpeg") is not None
+    return all(shutil.which(_audio_tool(name)) for name in ("ffmpeg", "ffprobe"))
 
 
 def check_yt_dlp():
@@ -561,7 +574,7 @@ def chunk_audio(audio_path, temp_dir, segment_minutes=DEFAULT_SEGMENT_MINUTES):
 
     result = subprocess.run(
         [
-            "ffmpeg", "-y", "-i", str(audio_path),
+            _audio_tool("ffmpeg"), "-y", "-i", str(audio_path),
             "-f", "segment", "-segment_time", str(segment_seconds),
             "-c", "copy", chunk_pattern,
         ],
@@ -575,7 +588,7 @@ def chunk_audio(audio_path, temp_dir, segment_minutes=DEFAULT_SEGMENT_MINUTES):
         print("copy 模式失败，尝试重新编码...")
         result = subprocess.run(
             [
-                "ffmpeg", "-y", "-i", str(audio_path),
+                _audio_tool("ffmpeg"), "-y", "-i", str(audio_path),
                 "-f", "segment", "-segment_time", str(segment_seconds),
                 "-c:a", "libmp3lame", "-q:a", "2", chunk_pattern,
             ],
@@ -596,7 +609,7 @@ def chunk_audio(audio_path, temp_dir, segment_minutes=DEFAULT_SEGMENT_MINUTES):
 def extract_audio_from_video(video_path, output_path):
     result = subprocess.run(
         [
-            "ffmpeg", "-y", "-i", str(video_path),
+            _audio_tool("ffmpeg"), "-y", "-i", str(video_path),
             "-vn", "-acodec", "libmp3lame", "-q:a", "2", str(output_path),
         ],
         capture_output=True,
@@ -605,6 +618,27 @@ def extract_audio_from_video(video_path, output_path):
     if result.returncode != 0:
         raise RuntimeError(f"从视频提取音频失败: {result.stderr}")
     return output_path
+
+
+SILENT_WINDOW_TEXT = "本窗口无有效语音，音轨低于可用响度阈值"
+
+
+def is_effectively_silent(audio_path, max_volume_threshold_db=-55.0):
+    """Skip only a confirmed low peak. An inconclusive probe must not discard audio."""
+    try:
+        result = subprocess.run(
+            [
+                _audio_tool("ffmpeg"), "-nostdin", "-hide_banner", "-nostats", "-i", str(audio_path),
+                "-af", "volumedetect", "-f", "null", os.devnull,
+            ],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if result.returncode != 0:
+        return False
+    match = re.search(r"max_volume:\s*(-inf|[-+]?\d+(?:\.\d+)?)\s*dB", result.stderr)
+    return bool(match and float(match.group(1)) < max_volume_threshold_db)
 
 
 def download_audio(url, output_dir, cookie=None, cookies_file=None, cookies_from_browser=None):
@@ -845,6 +879,22 @@ class AliyunFunASRFlashProvider(BaseASRProvider):
         self.timeout = timeout
         self.opener = opener
 
+    def _error_detail(self, error):
+        # Never log a raw response, a reflected API key or a base64 audio payload.
+        try:
+            payload = json.loads(error.read(8192).decode("utf-8", errors="replace"))
+        except (ValueError, OSError):
+            return ""
+        if not isinstance(payload, dict):
+            return ""
+        parts = [payload.get(key) for key in ("code", "message")]
+        detail = " ".join(str(part) for part in parts if isinstance(part, (str, int)))
+        if self.api_key:
+            detail = detail.replace(self.api_key, "[redacted]")
+        detail = re.sub(r"(?i)\b(?:bearer\s+|sk-|tp-)\S+", "[redacted]", detail)
+        detail = re.sub(r"(?i)data:audio/\S+|[A-Za-z0-9+/=]{80,}", "[redacted]", detail)
+        return " ".join(detail.split())[:400]
+
     def transcribe_chunk(self, chunk_path):
         audio_b64 = base64.b64encode(Path(chunk_path).read_bytes()).decode("ascii")
         payload = {
@@ -876,8 +926,14 @@ class AliyunFunASRFlashProvider(BaseASRProvider):
             },
             method="POST",
         )
-        with self.opener(request, timeout=self.timeout) as response:
-            result = json.loads(response.read().decode("utf-8"))
+        try:
+            with self.opener(request, timeout=self.timeout) as response:
+                result = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            detail = self._error_detail(exc)
+            if detail:
+                exc.msg = f"{exc.reason}: {detail}"
+            raise
         text = result.get("output", {}).get("text")
         if not isinstance(text, str):
             request_id = result.get("request_id", "unknown")
@@ -1203,6 +1259,10 @@ def is_authentication_error(exc):
     status = getattr(exc, "status_code", None)
     response = getattr(exc, "response", None)
     status = status or getattr(response, "status_code", None)
+    if isinstance(exc, HTTPError):
+        status = exc.code
+    if status == 429 or (isinstance(status, int) and 500 <= status < 600):
+        return False
     if status in (401, 403):
         return True
     error_code = str(getattr(exc, "code", "") or "").lower()
@@ -1806,6 +1866,15 @@ def _atomic_write_text(path, text):
             staged.unlink()
 
 
+def _transcribe_asr_part(provider, chunk, index, count, label, sleep_fn):
+    if isinstance(provider, AliyunFunASRFlashProvider) and is_effectively_silent(chunk):
+        print(f"  跳过静音片段 {index + 1}/{count} ({label})：音轨低于可用响度阈值")
+        return None
+    text = transcribe_chunk_with_retry(provider, chunk, index, count, label, sleep_fn=sleep_fn)
+    persist_successful_asr_credentials(provider)
+    return text
+
+
 def transcribe_audio(
     asr_provider,
     audio_path,
@@ -1847,15 +1916,9 @@ def transcribe_audio(
             print(f"  跳过已完成片段 {i + 1}/{len(chunks)} ({window_label})")
             continue
         try:
-            transcript = transcribe_chunk_with_retry(
-                asr_provider,
-                chunk,
-                i,
-                len(chunks),
-                window_label,
-                sleep_fn=retry_sleep,
+            transcript = _transcribe_asr_part(
+                asr_provider, chunk, i, len(chunks), window_label, retry_sleep,
             )
-            persist_successful_asr_credentials(asr_provider)
         except (ASRContentBlockedError, ASRTransportError) as fallback_error:
             fallback_dir = Path(temp_dir) / f"asr_fallback_{i:03d}"
             fallback_dir.mkdir(parents=True, exist_ok=True)
@@ -1871,7 +1934,7 @@ def transcribe_audio(
             )
             subtexts = []
             for subindex, subchunk in enumerate(subchunks, start=1):
-                subtext = transcribe_chunk_with_retry(
+                subtext = _transcribe_asr_part(
                     asr_provider,
                     subchunk,
                     subindex - 1,
@@ -1879,10 +1942,11 @@ def transcribe_audio(
                     f"{window_label} part {subindex}/{len(subchunks)}",
                     sleep_fn=retry_sleep,
                 )
-                persist_successful_asr_credentials(asr_provider)
-                if subtext.strip():
+                if subtext is not None:
                     subtexts.append(subtext.strip())
-            transcript = "\n".join(subtexts)
+            transcript = "\n".join(filter(None, subtexts)) if subtexts else None
+        if transcript is None:
+            transcript = f"（{SILENT_WINDOW_TEXT}。）"
         transcript = transcript.strip() or "（此窗口未返回可用转写文本。）"
         transcript_blocks.append({"window": window_label, "text": transcript})
         if checkpoint_path:
@@ -2140,7 +2204,7 @@ def window_has_usable_speech(block_text):
     if not text:
         return False
     normalized = re.sub(r"^[（(\[【\s]+|[。.!！）)\]】\s]+$", "", text).strip()
-    if TRANSCRIPT_PLACEHOLDER_RE.fullmatch(normalized):
+    if normalized == SILENT_WINDOW_TEXT or TRANSCRIPT_PLACEHOLDER_RE.fullmatch(normalized):
         return False
     return len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", text)) >= 2
 
@@ -4014,7 +4078,7 @@ def main():
             transcript = load_transcript_from_file(args.transcript_input)
         else:
             if not check_ffmpeg():
-                print("错误: 未找到 ffmpeg。请安装 ffmpeg 后重试。")
+                print("错误: 未找到 ffmpeg 或 ffprobe。请配置 PATH 或将 FFMPEG_EXE 指向完整安装中的 ffmpeg 可执行文件。")
                 sys.exit(1)
 
             asr_provider = create_asr_provider(args)
@@ -4036,8 +4100,6 @@ def main():
                 if handle_asr_authentication_error(asr_provider, exc):
                     sys.exit(1)
                 raise
-            persist_successful_asr_credentials(asr_provider)
-
             transcript_path = output_dir / f"{base_name}_转写.txt"
             _atomic_write_text(transcript_path, transcript)
             if asr_checkpoint_path.exists():

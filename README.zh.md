@@ -245,6 +245,10 @@ python scripts/mimo_podcast_tool.py --transcript-input input_转写.txt --manual
 
 默认模型是 `fun-asr-flash-2026-06-15`，调用 DashScope 原生非流式 `multimodal-generation` 接口；默认 3 分钟分片低于模型 5 分钟限制。
 
+Fun-ASR-Flash 在上传前用 FFmpeg 检测峰值。低于 −55 dB 的片段会跳过请求，保留窗口和断点，检测失败时照常转写。极轻的人声也可能低于该阈值。全程静音不会保存未经验证的密钥。HTTP 报错会附带经过脱敏的服务端错误码和说明。
+
+如果 Python 无法通过 PATH 启动 FFmpeg，可将 `FFMPEG_EXE` 设置为 ffmpeg 可执行文件的绝对路径。音频处理会优先使用同目录下的 ffprobe。
+
 阶跃星辰 StepAudio 2.5 ASR，使用 Step Plan 订阅额度：
 
 ```bash
@@ -293,8 +297,9 @@ python scripts/mimo_podcast_tool.py --help
 
 `--self-test` 不会调用任何外部 API。
 
-当前发布还通过了：
+本次运行 `python -m unittest discover -s tests -v`，133 个测试全部通过。
 
-- `python -m unittest discover -s tests -v`：124 个测试
+上次技能评估结果如下。
+
 - [skill-judge：`117/120（A）`](docs/skill-evaluation.md)
 - SkillOpt held-out quality gate：`17/17`

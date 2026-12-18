@@ -237,6 +237,10 @@ python scripts/mimo_podcast_tool.py --transcript-input input_转写.txt --manual
 
 The default model is `fun-asr-flash-2026-06-15`, called through DashScope's native non-streaming `multimodal-generation` API. Default 3-minute chunks stay below the model's 5-minute limit.
 
+Fun-ASR-Flash skips uploads when FFmpeg measures a peak below −55 dB. The window and checkpoint remain intact. If the probe fails, transcription proceeds. Very quiet speech may also fall below this threshold. An all-silent run never saves an unverified key. HTTP errors include redacted service codes and messages when available.
+
+If Python cannot launch FFmpeg from PATH, set `FFMPEG_EXE` to the absolute path of the ffmpeg executable. Audio processing looks for ffprobe in the same directory first.
+
 StepFun StepAudio 2.5 ASR using Step Plan subscription credits:
 
 ```bash
@@ -285,8 +289,9 @@ python scripts/mimo_podcast_tool.py --help
 
 The self-test does not call any external API.
 
-This release also passed:
+All 133 tests passed with `python -m unittest discover -s tests -v`.
 
-- `python -m unittest discover -s tests -v`: 124 tests
+Previous skill evaluation results
+
 - [skill-judge: `117/120 (A)`](docs/skill-evaluation.md)
 - SkillOpt held-out quality gate: `17/17`
