@@ -106,6 +106,12 @@ python scripts/mimo_podcast_tool.py --transcript-input raw_转写.txt --proofrea
 
 ## 术语输入
 
+默认先在每个时间窗口内统一明确的写法，如 `Chat GPT`、`git hub` 和造价语境中的“综合单架”。保留技术标识符、网址、邮箱、代码片段与静音标记。不要猜测含义不明的简称。使用 `--term-profile auto|ai|software|cost|custom|off` 选取自动、单一领域、仅自定义映射或禁用本地替换。
+
+独立运行 `python scripts/mimo_podcast_tool.py --transcript-input 访谈_转写.txt --terms-only`，生成 `访谈_术语预校.txt` 和 `访谈_术语修正.json`。记录包括时间窗、原词、标准词、词典和次数，仅追踪本地预校，不追踪后续模型的全部改写。IDE 路线逐窗核对，再保存完整校对稿。API 的 separate 模式在每批校对前自动预校，模型丢失已修正的术语时回到该窗预校稿。inline 和 skip 不改输入。只转写时保持 ASR 原文。
+
+不带箭头的词表仅作提示。明确替换用每行一组 `原词 -> 标准词`，也接受 `=>` 或 `→`。自定义规则优先，长词优先。避免同一原词指向不同目标、循环映射和版本号变更。
+
 当标题或上下文不足以修正专有名词时，提供术语参考：
 
 ```bash

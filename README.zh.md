@@ -285,6 +285,24 @@ python scripts/mimo_podcast_tool.py "https://www.bilibili.com/video/BV..." --tra
 
 Cookies 是敏感凭证。不要打印、写进报告或提交到仓库。
 
+## 专业术语和全局深度总结
+
+在已安装的技能目录运行以下命令，预校 AI、软件开发和工程造价术语。无需 API，也不会覆盖原稿。
+
+```bash
+python scripts/mimo_podcast_tool.py --transcript-input 访谈_转写.txt --terms-only --terminology "哈尼斯 -> Harness"
+```
+
+检查 `访谈_术语预校.txt` 和逐窗记录 `访谈_术语修正.json`。词典可选 `--term-profile auto|ai|software|cost|custom|off`。默认按语境启用造价词典。完整校对仍需核实同音词、人名、金额和上下文。详见[术语输入](mimo-token-plan-asr-llm-pipeline/references/proofreading.md)。
+
+时间线报告默认增加 30 秒摘要、最多五个核心观点、论证脉络、数据与案例、质疑和行动建议。每条可跳转到原章节。IDE 模式在章节目录放置 `global_summary.json`。API 模式另调用已选 LLM 综合逐窗表，最多再修复一次，可能增加费用。缺少综合结果时明确标注本地摘编。用 `--global-summary local` 仅摘编，用 `--global-summary off` 关闭。详见[输出格式](mimo-token-plan-asr-llm-pipeline/references/timeline-report-format.md)。
+
+在仓库根目录运行下面的离线示例，为已有的 77 窗访谈另存增强版。原报告和时间线速览表保持不变。
+
+```bash
+python mimo-token-plan-asr-llm-pipeline/scripts/mimo_podcast_tool.py --transcript-input examples/yao-shunyu-interview/calibrated-transcript.txt --enrich-report examples/yao-shunyu-interview/window-by-window-analysis.md --global-summary-file examples/yao-shunyu-interview/global_summary.json --title 姚舜宇访谈 --output-dir output
+```
+
 ## 证据核对与转写恢复
 
 安装时复制整个技能目录，主脚本依赖 `scripts/evidence_checks.py`。论据与背景对照同窗逐字依据，核心观点对照整窗。规则检查常见数值、单位、百分比、起止顺序、增减方向、否定关系和部分人物、机构、模型名。规则无法覆盖所有语义，出现疑问时请回看原文并保留限定词和原单位。
@@ -305,7 +323,7 @@ python scripts/mimo_podcast_tool.py --help
 
 `--self-test` 不会调用任何外部 API。
 
-本次运行 `python -m unittest discover -s tests -v`，155 个测试全部通过。
+本次运行 `python -m unittest discover -s tests -v`，179 个测试全部通过。
 
 上次技能评估结果如下。
 

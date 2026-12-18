@@ -40,6 +40,8 @@ if _added_scripts_path:
     sys.path.insert(0, _SCRIPTS_DIR)
 try:
     from evidence_checks import contradiction_issues
+    import global_summary
+    from term_review import review_terms
     from visual_generation import generate_api_visual_brief
     from visual_manual import (
         export_visual_prompts,
@@ -313,7 +315,7 @@ def safe_stem(value, default="podcast"):
 
 
 def strip_known_suffixes(stem):
-    for suffix in ("_转写", "_校对", "_transcript", "_calibrated", "_报告", "_深度报告", "_逐窗口深度解读"):
+    for suffix in ("_转写", "_术语预校", "_校对", "_transcript", "_calibrated", "_报告", "_深度报告", "_逐窗口深度解读"):
         if stem.endswith(suffix):
             return stem[: -len(suffix)]
     return stem
@@ -2033,7 +2035,7 @@ def split_report_sections(markdown):
     duplicates = []
     for match in SECTION_RE.finditer(markdown or ""):
         window = match.group(1)
-        section = match.group(0).strip()
+        section = global_summary.remove_anchors(match.group(0)).strip()
         if window in sections:
             duplicates.append(window)
             continue
@@ -2061,6 +2063,12 @@ def validate_timeline_report(transcript_or_blocks, report):
         "errors": ["missing core table"],
         "rows": [],
     }
+    if core_table["valid"]:
+        try:
+            global_summary.check_links(report, core_table["rows"])
+        except ValueError as exc:
+            core_table["valid"] = False
+            core_table["errors"].append(str(exc))
     return {
         "expected_count": len(expected),
         "found_count": len(found),
@@ -2691,7 +2699,7 @@ def resolve_terminology(args):
         path = Path(args.terminology_file)
         if not path.exists():
             raise FileNotFoundError(f"terminology file does not exist: {path}")
-        values.append(path.read_text(encoding="utf-8").strip())
+        values.append(path.read_text(encoding="utf-8-sig").strip())
     for value in getattr(args, "terminology", None) or []:
         if value:
             values.append(value.strip())
@@ -2707,6 +2715,9 @@ def build_metadata(args, base_name, duration_seconds):
         "duration": format_duration(duration_seconds) or "",
         "context_note": args.context_note.strip() if args.context_note else "",
         "terminology": resolve_terminology(args),
+        "term_profile": args.term_profile,
+        "global_summary": args.global_summary,
+        "global_summary_file": args.global_summary_file,
         "transcript_stage": "raw_asr",
     }
 
@@ -2806,10 +2817,10 @@ def build_timeline_batch_prompt(blocks, metadata, detailed=False, repair=False, 
     )
     repair_note = "这是缺失窗口修复任务，只输出下面列出的窗口章节。" if repair else ""
     proofread_instruction = (
-        "12. 先在每个窗口内部完成校对：修正标点、断句、明显错别字和专有名词；"
+        "13. 先在每个窗口内部完成校对：修正标点、断句、明显错别字和专有名词；"
         "再基于校对后的含义写摘要，但不要在输出中展示完整校对稿。"
         if inline_proofread
-        else "12. 直接基于输入文本生成摘要，不要输出完整 transcript。"
+        else "13. 直接基于输入文本生成摘要，不要输出完整 transcript。"
     )
 
     return f"""请基于以下带时间窗口的 ASR 转写文本，生成逐窗口播客深度解读章节。
@@ -2977,6 +2988,12 @@ def generate_proofread_batch(llm_provider, blocks, metadata, min_ratio, repair=F
 
 def proofread_blocks_with_repair(llm_provider, blocks, metadata, min_ratio, label="校对转写"):
     """Proofread one independent block group, repairing or falling back per window."""
+    terms = metadata.get("terminology", "")
+    profile = metadata.get("term_profile", "auto")
+    blocks, edits = review_terms(blocks, terms, profile)
+    required = {}
+    for edit in edits:
+        required.setdefault(edit["window"], set()).add(edit["after"])
     collected, duplicates, extras, invalid = generate_proofread_batch(
         llm_provider,
         blocks,
@@ -3019,13 +3036,16 @@ def proofread_blocks_with_repair(llm_provider, blocks, metadata, min_ratio, labe
     for block in blocks:
         window = block["window"]
         candidate = collected.get(window, "")
-        if not proofread_candidate_ok(block["text"], candidate, min_ratio):
+        candidate = review_terms([dict(block, text=candidate)], terms, profile)[0][0]["text"]
+        if (not proofread_candidate_ok(block["text"], candidate, min_ratio)
+                or not window_has_usable_speech(block["text"])
+                or any(term not in candidate for term in required.get(window, ()))):
             fallback_windows.append(window)
             candidate = block["text"]
         final_blocks.append({"window": window, "text": candidate.strip() or block["text"].strip()})
 
     if fallback_windows:
-        print("警告: 以下窗口校对失败，已保留原始 ASR 文本: " + ", ".join(fallback_windows))
+        print("以下窗口保留校对前的术语预校文本: " + ", ".join(fallback_windows))
     return final_blocks
 
 
@@ -3281,7 +3301,9 @@ def build_timeline_report_from_sections(llm_provider, blocks, sections_by_window
         f"报告校验通过: transcript 窗口 {validation['expected_count']} 个，"
         f"报告时间章节 {validation['found_count']} 个。"
     )
-    return report
+    return global_summary.enrich(
+        report, blocks, validation["core_table"]["rows"], metadata, provider=llm_provider
+    )
 
 
 def generate_timeline_report(
@@ -3538,6 +3560,12 @@ def export_ide_prompts(
         })
 
     merge_transcript = str(transcript_path) if transcript_path else f"{base_name}_转写.txt"
+    if metadata.get("global_summary", "auto") == "auto":
+        (root / "global_summary.prompt.md").write_text(
+            global_summary.CONTRACT + "\n读取全部校对稿及 sections/ 下按时间排序的批次，"
+            "将综合结果保存为 sections/global_summary.json。\n", encoding="utf-8"
+        )
+        manifest["global_summary_prompt"] = "global_summary.prompt.md"
     readme = f"""# IDE Manual Summary Workflow
 
 This directory contains batched prompts for using the current IDE model as the summarizer.
@@ -3547,7 +3575,8 @@ This directory contains batched prompts for using the current IDE model as the s
 1. Open each file in `prompts/`.
 2. Paste the prompt into the current IDE model. The prompt requires the model to proofread each ASR window internally before summarizing.
 3. Save the model output to the matching file path under `sections/`.
-4. Merge and validate the final report with:
+4. When present, follow global_summary.prompt.md after reading all windows. Save the JSON in sections/global_summary.json.
+5. Merge and validate the final report with:
 
 ```bash
 python scripts/mimo_podcast_tool.py --transcript-input "{merge_transcript}" --manual-sections-dir "{sections_dir}" --output-dir "{output_dir}"
@@ -3640,7 +3669,9 @@ def generate_manual_report(transcript, metadata, sections_dir):
         f"手动报告校验通过: transcript 窗口 {final_validation['expected_count']} 个，"
         f"报告时间章节 {final_validation['found_count']} 个。"
     )
-    return report
+    return global_summary.enrich(
+        report, blocks, final_validation["core_table"]["rows"], metadata, sections_dir=sections_dir
+    )
 
 
 # ============================================================
@@ -3879,6 +3910,13 @@ def parse_args():
         "--terminology-file",
         help="术语/专有名词参考文件，UTF-8 文本；用于 LLM 校对",
     )
+    parser.add_argument("--term-profile", choices=("auto", "ai", "software", "cost", "custom", "off"),
+                        default="auto", help="术语预校词典，custom 只用自定义映射，off 禁用本地替换")
+    parser.add_argument("--terms-only", action="store_true", help="只做离线术语预校并导出逐窗变更记录")
+    parser.add_argument("--global-summary", choices=("auto", "local", "off"), default="auto",
+                        help="全局总结：auto 使用当前路线，local 本地摘编，off 保留旧版布局")
+    parser.add_argument("--global-summary-file", help="已按时间窗口标注来源的全局总结 JSON")
+    parser.add_argument("--enrich-report", help="为已有 Markdown 时间线补充全局总结，另存新文件")
     return parser.parse_args()
 
 
@@ -4096,6 +4134,21 @@ def main():
     if visual_actions > 1:
         print("Error: choose only one manual visual workflow action.")
         sys.exit(2)
+    if args.terms_only or args.enrich_report:
+        if (not args.transcript_input or args.input or (args.terms_only and args.enrich_report)
+                or visual_actions or args.transcribe_only or args.proofread_only
+                or args.export_ide_prompts or args.manual_sections_dir):
+            sys.exit("术语预校与已有报告增强请单独使用 --transcript-input。")
+    if args.global_summary_file and args.global_summary != "auto":
+        sys.exit("--global-summary-file 仅适用于 --global-summary auto。")
+    if args.enrich_report and args.global_summary == "off":
+        sys.exit("--enrich-report 需要开启全局总结。")
+    if args.terms_only and args.term_profile == "off":
+        sys.exit("--terms-only 需要开启术语词典。")
+    if args.global_summary_file and not Path(args.global_summary_file).is_file():
+        sys.exit("找不到全局总结 JSON。")
+    if not visual_actions and not args.transcribe_only and not args.enrich_report:
+        review_terms([], resolve_terminology(args), args.term_profile)
     if visual_actions and (not args.transcript_input or not args.visual_report_input):
         print("Error: manual visual workflows require --transcript-input and --visual-report-input.")
         sys.exit(2)
@@ -4178,7 +4231,42 @@ def main():
         )
         metadata["transcript_stage"] = "calibrated" if input_is_calibrated else "raw_asr"
 
+        if args.enrich_report:
+            old_report = load_validated_timeline_report(args.enrich_report, transcript)
+            blocks = parse_transcript_blocks(transcript)
+            rows, _ = core_table_rows(old_report)
+            report = global_summary.enrich(old_report, blocks, rows, metadata)
+            target = output_dir / f"{base_name}_含全局总结.md"
+            if target.resolve() == Path(args.enrich_report).resolve():
+                sys.exit("请另选输出目录或标题，避免覆盖原报告。")
+            _atomic_write_text(target, report)
+            print(f"已保留原报告，增强版保存至 {target}")
+            return
+
+        if args.terms_only or (proofread_mode == "separate" and not (
+            args.transcribe_only or visual_actions or args.export_ide_prompts or args.manual_sections_dir
+        )):
+            before = parse_transcript_blocks(transcript)
+            if not before or len({b["window"] for b in before}) != len(before):
+                raise ValueError("术语预校需要有效且不重复的时间窗口。")
+            reviewed, audit = review_terms(before, metadata["terminology"], args.term_profile)
+            if args.terms_only:
+                target = output_dir / f"{base_name}_术语预校.txt"
+                if target.resolve() == transcript_path.resolve():
+                    sys.exit("请另选输出目录或标题，避免覆盖输入稿。")
+                _atomic_write_text(target, blocks_to_transcript(reviewed))
+                print(f"术语预校稿已保存至 {target}")
+            trace = output_dir / f"{base_name}_术语修正.json"
+            if audit or args.terms_only or trace.is_file():
+                if transcript_path and trace.resolve() == transcript_path.resolve():
+                    sys.exit("术语修正记录与输入文件同名，请另选输出目录。")
+                _atomic_write_text(trace, json.dumps(audit, ensure_ascii=False, indent=2))
+                print(f"术语修正记录已保存至 {trace}")
+            if args.terms_only:
+                return
+
         if visual_actions:
+            metadata.pop("global_summary_file", None)
             blocks = parse_transcript_blocks(transcript)
             report = load_validated_timeline_report(args.visual_report_input, transcript)
             if args.export_visual_prompts:
@@ -4335,7 +4423,8 @@ def main():
         if args.detailed and args.report_style != "timeline":
             report_suffix = "深度报告"
         report_path = output_dir / f"{base_name}_{report_suffix}.md"
-        report_path.write_text(report, encoding="utf-8")
+        _atomic_write_text(report_path, report)
+        metadata.pop("global_summary_file", None)
         print(f"报告已保存: {report_path}")
         pipeline_complete = True
         if args.report_style == "timeline" and visual_llm_provider is not None:

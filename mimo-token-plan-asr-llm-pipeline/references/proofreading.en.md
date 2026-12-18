@@ -100,6 +100,10 @@ Exported prompts must tell the model to proofread inside each window before writ
 
 ## Terminology Input
 
+Run `python scripts/mimo_podcast_tool.py --transcript-input episode_转写.txt --terms-only` for a local first pass. Inspect `episode_术语预校.txt` and the window-level `episode_术语修正.json` before completing proofreading. The audit covers local replacements only. Separate API proofreading applies the same rules before each batch. Inline, skip and transcription-only preserve the source.
+
+Choose `--term-profile auto|ai|software|cost|custom|off`. Auto enables cost terms only in a relevant window. Plain lists remain hints. Use one `alias -> canonical` per line for explicit corrections. Longer phrases win and custom rules take precedence over built-ins. Conflicting mappings, chains and numeric version changes are rejected.
+
 When title/context is not enough for proper nouns:
 
 ```bash

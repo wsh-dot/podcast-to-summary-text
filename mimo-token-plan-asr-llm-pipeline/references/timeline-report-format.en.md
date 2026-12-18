@@ -104,6 +104,14 @@ All summary modes must produce the same final structure and pass the same transc
 - Each batch output must contain only timed `## HH:MM-HH:MM Topic` sections and the fixed two-line blockquote metadata for every section.
 - Do not merge windows, skip windows, or create timestamps outside the transcript in any mode.
 
+## Global synthesis
+
+For six or more usable windows, cite at least one window from each third across the first four arrays.
+
+After reviewing all calibrated windows and completed batches, save `global_summary.json` beside the batch files. Do not add a global section inside a batch. Use six arrays named `overview` (one 30-second overview), `insights` (1–5), `argument` (1–6 reasoning steps), `evidence` (0–5 measurements or examples), `questions` (1–3 challenges), and `actions` (1–3 practical tests). Each item contains only `text` (4–200 plain-text characters) and `source_windows` (1–5 distinct non-silent windows with direct topical support). Distinguish reader analysis from speaker claims.
+
+The CLI inserts the overview before the original timeline. Use `--global-summary-file` to specify a different JSON file. Invalid manual input stops publication. Auto mode uses the selected API model on the verified rows with one format repair. If no manual synthesis is available, the API fails or the serialized rows exceed 64,000 characters, the output is labeled as a local digest. Use `--global-summary local` to select that digest or `off` for the previous layout.
+
 ## Content Rules
 
 - Produce one timecode section per transcript window. For 47 windows, produce 47 sections.

@@ -277,6 +277,18 @@ Pass `--no-bbdown-auto-install` to disable automatic installation; a BBDown path
 
 Cookies are sensitive credentials. Do not print them, store them in reports, or commit them.
 
+## Professional terminology and global synthesis
+
+Run `python scripts/mimo_podcast_tool.py --transcript-input episode_转写.txt --terms-only` inside the skill folder for a local terminology pass and a window-level change log. Use `--term-profile auto|ai|software|cost|custom|off`. Each explicit `alias -> canonical` rule goes on a separate line in the UTF-8 file passed to `--terminology-file`. Plain term lists remain hints. See [proofreading](mimo-token-plan-asr-llm-pipeline/references/proofreading.en.md).
+
+Timeline reports now include a 30-second overview, up to five insights, the argument, evidence, critical questions and suggested actions. Each item links to the supporting windows. IDE agents save `global_summary.json` alongside batch files. API mode uses the selected LLM for one additional synthesis and at most one format repair. If unavailable, the output identifies the local digest. Use `--global-summary local` for the digest or `--global-summary off` for the previous layout.
+
+To enrich an existing timeline offline, run this example from the repository root. The original report remains intact. See [synthesis format](mimo-token-plan-asr-llm-pipeline/references/timeline-report-format.en.md).
+
+```bash
+python mimo-token-plan-asr-llm-pipeline/scripts/mimo_podcast_tool.py --transcript-input examples/yao-shunyu-interview/calibrated-transcript.txt --enrich-report examples/yao-shunyu-interview/window-by-window-analysis.md --global-summary-file examples/yao-shunyu-interview/global_summary.json --title interview --output-dir output
+```
+
 ## Evidence checks and ASR recovery
 
 Install the whole skill folder, including `scripts/evidence_checks.py`. The merger compares evidence and background with their exact anchors and checks core claims against the whole window. It flags common conflicts in measurements, percentages, direction, negation and some names. Review meaning and qualifications against the transcript, especially for complex paraphrases.
@@ -297,7 +309,7 @@ python scripts/mimo_podcast_tool.py --help
 
 The self-test does not call any external API.
 
-All 155 tests passed with `python -m unittest discover -s tests -v`.
+All 179 tests passed with `python -m unittest discover -s tests -v`.
 
 Previous skill evaluation results
 
