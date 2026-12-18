@@ -27,6 +27,7 @@ import sys
 import tempfile
 import time
 import zipfile
+from email.utils import parsedate_to_datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -38,6 +39,7 @@ _added_scripts_path = _SCRIPTS_DIR not in sys.path
 if _added_scripts_path:
     sys.path.insert(0, _SCRIPTS_DIR)
 try:
+    from evidence_checks import contradiction_issues
     from visual_generation import generate_api_visual_brief
     from visual_manual import (
         export_visual_prompts,
@@ -189,7 +191,7 @@ RETRY_BASE_DELAY = 2
 ASR_RATE_LIMIT_RETRIES = 8
 ASR_RATE_LIMIT_BASE_DELAY = 15
 ASR_RATE_LIMIT_MAX_DELAY = 120
-ASR_CHECKPOINT_VERSION = 1
+ASR_CHECKPOINT_VERSION = 2
 
 
 class ASRContentBlockedError(RuntimeError):
@@ -783,13 +785,13 @@ def download_remote_video(url, output_dir, cookies_file=None, cookies_from_brows
 # Provider adapters
 # ============================================================
 
-def load_openai_client(api_key, base_url):
+def load_openai_client(api_key, base_url, **options):
     try:
         from openai import OpenAI
     except ImportError:
         print("错误: 需要安装 openai SDK。请运行: pip install openai")
         sys.exit(1)
-    return OpenAI(api_key=api_key, base_url=base_url)
+    return OpenAI(api_key=api_key, base_url=base_url, **options)
 
 
 class BaseASRProvider:
@@ -803,7 +805,8 @@ class MiMoASRProvider(BaseASRProvider):
     name = "mimo"
 
     def __init__(self, api_key, base_url, model):
-        self.client = load_openai_client(api_key, base_url)
+        self.base_url = base_url.rstrip("/")
+        self.client = load_openai_client(api_key, base_url, max_retries=0)
         self.model = model
 
     def transcribe_chunk(self, chunk_path):
@@ -834,7 +837,8 @@ class AliyunQwenASRProvider(BaseASRProvider):
     name = "aliyun-qwen"
 
     def __init__(self, api_key, base_url, model):
-        self.client = load_openai_client(api_key, base_url)
+        self.base_url = base_url.rstrip("/")
+        self.client = load_openai_client(api_key, base_url, max_retries=0)
         self.model = model
 
     def transcribe_chunk(self, chunk_path):
@@ -1041,6 +1045,7 @@ class TencentRecordingASRProvider(BaseASRProvider):
             sys.exit(1)
 
         self.models = models
+        self.region = region
         self.engine_model_type = engine_model_type
         self.res_text_format = res_text_format
         self.poll_interval = poll_interval
@@ -1255,13 +1260,19 @@ def _attach_asr_credential_state(provider, provider_name, credentials, used_cach
     return provider
 
 
+def _http_status(exc):
+    """Read structured statuses before interpreting exception names or text."""
+    for value in (getattr(exc, "status_code", None),
+                  getattr(getattr(exc, "response", None), "status_code", None),
+                  getattr(exc, "code", None)):
+        if isinstance(value, (int, str)) and re.fullmatch(r"[1-5][0-9]{2}", str(value)):
+            return int(value)
+    return None
+
+
 def is_authentication_error(exc):
-    status = getattr(exc, "status_code", None)
-    response = getattr(exc, "response", None)
-    status = status or getattr(response, "status_code", None)
-    if isinstance(exc, HTTPError):
-        status = exc.code
-    if status == 429 or (isinstance(status, int) and 500 <= status < 600):
+    status = _http_status(exc)
+    if status in (408, 413, 429) or (status and status >= 500):
         return False
     if status in (401, 403):
         return True
@@ -1714,17 +1725,25 @@ def run_self_test():
 # ============================================================
 
 def _retry_after_seconds(error):
-    if not isinstance(error, HTTPError) or error.code != 429:
+    if _http_status(error) != 429:
         return None
-    value = error.headers.get("Retry-After") if error.headers else None
+    headers = getattr(error, "headers", None) or getattr(getattr(error, "response", None), "headers", {})
+    value = next((str(v).strip() for k, v in (headers or {}).items() if k.lower() == "retry-after"), "")
+    if re.fullmatch(r"[0-9]{1,9}", value):
+        return int(value)
     try:
-        seconds = int(value)
-    except (TypeError, ValueError):
+        when = parsedate_to_datetime(value)
+        if when.tzinfo is not None:
+            return max(0, math.ceil(when.timestamp() - time.time()))
+    except (ValueError, TypeError, OSError, OverflowError):
         return None
-    return seconds if seconds > 0 else None
+    return None
 
 
 def is_transport_error(exc):
+    status = _http_status(exc)
+    if status is not None:
+        return status == 408
     if isinstance(exc, (URLError, TimeoutError, ConnectionError)):
         return True
     message = str(exc).lower()
@@ -1751,7 +1770,9 @@ def transcribe_chunk_with_retry(
     rate_limit_failures = 0
     risk_block_failures = 0
     generic_failures = 0
+    attempts = 0
     while True:
+        attempts += 1
         try:
             print(
                 f"  转写片段 {chunk_index + 1}/{total_chunks} ({window_label})...",
@@ -1762,25 +1783,24 @@ def transcribe_chunk_with_retry(
             print(f" 完成 ({len(result or '')} 字符)")
             return result or ""
         except Exception as e:
-            if is_authentication_error(e):
+            status = _http_status(e)
+            is_risk_block = status in (None, 400) and "risk blocked" in str(e).lower()
+            permanent = status is not None and 400 <= status < 500 and status not in (408, 429)
+            if (is_authentication_error(e) or (permanent and not is_risk_block)
+                    or attempts >= ASR_RATE_LIMIT_RETRIES):
                 print(f" 失败: {e}")
                 raise
-            is_rate_limit = isinstance(e, HTTPError) and e.code == 429
-            is_risk_block = "risk blocked" in str(e).lower()
             if is_risk_block:
                 if risk_block_failures >= MAX_RETRIES - 1:
                     print(f" 失败: {e}")
                     raise ASRContentBlockedError(str(e)) from e
                 delay = RETRY_BASE_DELAY * (2 ** risk_block_failures)
                 risk_block_failures += 1
-            elif is_rate_limit:
-                if rate_limit_failures >= ASR_RATE_LIMIT_RETRIES - 1:
-                    print(f" 失败: {e}")
-                    raise
-                delay = _retry_after_seconds(e) or min(
-                    ASR_RATE_LIMIT_BASE_DELAY * (2 ** rate_limit_failures),
-                    ASR_RATE_LIMIT_MAX_DELAY,
-                )
+            elif status == 429:
+                delay = _retry_after_seconds(e)
+                if delay is None:
+                    delay = min(ASR_RATE_LIMIT_BASE_DELAY * (2 ** rate_limit_failures),
+                                ASR_RATE_LIMIT_MAX_DELAY)
                 rate_limit_failures += 1
             else:
                 if generic_failures >= MAX_RETRIES - 1:
@@ -1794,64 +1814,70 @@ def transcribe_chunk_with_retry(
             sleep_fn(delay)
 
 
-def _load_asr_checkpoint(path, *, expected_windows, segment_minutes, duration_seconds, checkpoint_id):
+def _json_digest(value):
+    data = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def _checkpoint_identity(audio_path, checkpoint_id, provider, segment_minutes, duration_seconds):
+    # Hash the actual audio, including when a URL or video is resolved to a new temp path.
+    digest = hashlib.sha256()
+    with Path(audio_path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    # Allowlist recognition settings. Never serialize client objects, URLs or keys.
+    fields = ("name", "model", "language", "base_url", "endpoint", "region",
+              "engine_model_type", "res_text_format")
+    settings = {key: getattr(provider, key, None) for key in fields}
+    return {
+        "version": ASR_CHECKPOINT_VERSION,
+        "input_sha256": _json_digest(str(checkpoint_id)),
+        "audio_sha256": digest.hexdigest(),
+        "settings_sha256": _json_digest(settings),
+        "segment_minutes": segment_minutes,
+        "duration_seconds": None if duration_seconds is None else round(float(duration_seconds), 3),
+    }
+
+
+def _checkpoint_issue(data, identity, expected_windows):
+    if not isinstance(data, dict) or data.get("version") != ASR_CHECKPOINT_VERSION:
+        return "版本不兼容"
+    if any(data.get(key) != value or key not in data for key, value in identity.items()):
+        return "输入、音频或识别参数不匹配"
+    blocks = data.get("blocks")
+    if not isinstance(blocks, list) or len(blocks) > len(expected_windows):
+        return "窗口数量异常"
+    for index, block in enumerate(blocks):
+        if (not isinstance(block, dict) or set(block) != {"window", "text"}
+                or block["window"] != expected_windows[index]
+                or not isinstance(block["text"], str) or not block["text"].strip()):
+            return "窗口不是有效的连续前缀"
+    if data.get("checksum") != _json_digest([identity, blocks]):
+        return "断点内容校验失败"
+    return None
+
+
+def _load_asr_checkpoint(path, identity, expected_windows):
     path = Path(path)
     if not path.is_file():
         return []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"ASR checkpoint 无法读取: {path}: {exc}") from exc
-    if not isinstance(data, dict) or data.get("version") != ASR_CHECKPOINT_VERSION:
-        raise RuntimeError(f"ASR checkpoint 版本无效: {path}")
-    if data.get("checkpoint_id") != checkpoint_id:
-        raise RuntimeError(f"ASR checkpoint 输入不匹配: {path}")
-    if data.get("segment_minutes") != segment_minutes:
-        raise RuntimeError(f"ASR checkpoint 分段参数不匹配: {path}")
-    if data.get("duration_seconds") != round(float(duration_seconds), 3):
-        raise RuntimeError(f"ASR checkpoint 音频时长不匹配: {path}")
-    blocks = data.get("blocks")
-    if not isinstance(blocks, list):
-        raise RuntimeError(f"ASR checkpoint blocks 无效: {path}")
-    for block in blocks:
-        if (
-            not isinstance(block, dict)
-            or set(block) != {"window", "text"}
-            or not isinstance(block["window"], str)
-            or not isinstance(block["text"], str)
-            or not block["text"].strip()
-        ):
-            raise RuntimeError(f"ASR checkpoint block 无效: {path}")
-    windows = [block["window"] for block in blocks]
-    if windows != expected_windows[:len(windows)]:
-        raise RuntimeError(f"ASR checkpoint 窗口不是当前任务的完整前缀: {path}")
-    return blocks
+        issue = _checkpoint_issue(data, identity, expected_windows)
+    except (UnicodeError, json.JSONDecodeError):
+        issue = "断点文件损坏"
+    if issue is None:
+        return data["blocks"]
+    # Preserve old progress for inspection. A filesystem error must stop the run.
+    backup = path.with_name(f"{path.name}.{time.time_ns()}.bak")
+    path.rename(backup)
+    print(f"ASR checkpoint {issue}，已保留为 {backup.name}，将从首窗重新转写。")
+    return []
 
 
-def _write_asr_checkpoint(
-    path,
-    *,
-    blocks,
-    segment_minutes,
-    duration_seconds,
-    checkpoint_id,
-):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "version": ASR_CHECKPOINT_VERSION,
-        "checkpoint_id": checkpoint_id,
-        "segment_minutes": segment_minutes,
-        "duration_seconds": round(float(duration_seconds), 3),
-        "blocks": blocks,
-    }
-    staged = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        staged.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(staged, path)
-    finally:
-        if staged.exists():
-            staged.unlink()
+def _write_asr_checkpoint(path, identity, blocks):
+    payload = dict(identity, blocks=blocks, checksum=_json_digest([identity, blocks]))
+    _atomic_write_text(path, json.dumps(payload, ensure_ascii=False, indent=2))
 
 
 def _atomic_write_text(path, text):
@@ -1866,11 +1892,32 @@ def _atomic_write_text(path, text):
             staged.unlink()
 
 
-def _transcribe_asr_part(provider, chunk, index, count, label, sleep_fn):
+def _transcribe_asr_part(provider, chunk, index, count, label, sleep_fn, *, split_depth=0):
     if isinstance(provider, AliyunFunASRFlashProvider) and is_effectively_silent(chunk):
         print(f"  跳过静音片段 {index + 1}/{count} ({label})：音轨低于可用响度阈值")
         return None
-    text = transcribe_chunk_with_retry(provider, chunk, index, count, label, sleep_fn=sleep_fn)
+    try:
+        text = transcribe_chunk_with_retry(provider, chunk, index, count, label, sleep_fn=sleep_fn)
+    except Exception as exc:
+        if _http_status(exc) != 413:
+            raise
+        # Work only inside this window. Never submit the same oversized payload again.
+        if split_depth >= 4:
+            raise RuntimeError(f"ASR 413: {label} 已达拆分上限，请降低音频码率。") from exc
+        duration = get_audio_duration(chunk)
+        seconds = min(60, (duration or 60) / 2)
+        with tempfile.TemporaryDirectory(prefix="asr_413_") as tmp:
+            parts = chunk_audio(chunk, Path(tmp), segment_minutes=seconds / 60)
+            original_size = Path(chunk).stat().st_size
+            if len(parts) < 2 or any(part.stat().st_size >= original_size for part in parts):
+                raise RuntimeError(f"ASR 413: {label} 无法继续缩短，请降低音频码率。") from exc
+            print(f"  HTTP 413，窗口 {label} 缩短为 {len(parts)} 个子片段")
+            texts = [
+                _transcribe_asr_part(provider, part, i, len(parts), f"{label} part {i+1}",
+                                     sleep_fn, split_depth=split_depth + 1)
+                for i, part in enumerate(parts)
+            ]
+            return None if all(t is None for t in texts) else "\n".join(t.strip() for t in texts if t)
     persist_successful_asr_credentials(provider)
     return text
 
@@ -1901,13 +1948,10 @@ def transcribe_audio(
     checkpoint_id = checkpoint_id or str(Path(audio_path).resolve())
     transcript_blocks = []
     if checkpoint_path:
-        transcript_blocks = _load_asr_checkpoint(
-            checkpoint_path,
-            expected_windows=expected_windows,
-            segment_minutes=segment_minutes,
-            duration_seconds=duration_seconds,
-            checkpoint_id=checkpoint_id,
+        identity = _checkpoint_identity(
+            audio_path, checkpoint_id, asr_provider, segment_minutes, duration_seconds
         )
+        transcript_blocks = _load_asr_checkpoint(checkpoint_path, identity, expected_windows)
         if transcript_blocks:
             print(f"恢复 ASR checkpoint: {len(transcript_blocks)}/{len(chunks)} 个窗口")
     for i, chunk in enumerate(chunks):
@@ -1950,13 +1994,7 @@ def transcribe_audio(
         transcript = transcript.strip() or "（此窗口未返回可用转写文本。）"
         transcript_blocks.append({"window": window_label, "text": transcript})
         if checkpoint_path:
-            _write_asr_checkpoint(
-                checkpoint_path,
-                blocks=transcript_blocks,
-                segment_minutes=segment_minutes,
-                duration_seconds=duration_seconds,
-                checkpoint_id=checkpoint_id,
-            )
+            _write_asr_checkpoint(checkpoint_path, identity, transcript_blocks)
 
     full_transcript = blocks_to_transcript(transcript_blocks)
     print(f"\n转写完成，总字数: {len(full_transcript)} 字符")
@@ -2209,11 +2247,27 @@ def window_has_usable_speech(block_text):
     return len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", text)) >= 2
 
 
+def _drops_qualifier(span, block_text):
+    """An exact substring may exclude the negation or leading digits of a fact."""
+    if not span:
+        return False
+    for match in re.finditer(re.escape(span), block_text):
+        before = block_text[max(0, match.start() - 12):match.start()].rstrip()
+        if re.search(r"(?:不|未|没|无|没有|并非|不能|不会|未能|无法|不再|\bnot|\bnever)$", before, re.I):
+            continue
+        if span[0].isdigit() and re.search(r"[\d.+\-]$", before):
+            continue
+        return False
+    return True
+
+
 def quote_quality_issues(quote, block_text):
     quote = (quote or "").strip()
     issues = []
     if quote not in (block_text or ""):
         issues.append("quote is not an exact span from its transcript window")
+    elif _drops_qualifier(quote, block_text):
+        issues.append("quote omits a negation or part of a number")
     if not (CORE_QUOTE_MIN_LENGTH <= len(quote) <= CORE_QUOTE_MAX_LENGTH):
         issues.append("quote length is outside the supported range")
     if quote.endswith(INCOMPLETE_QUOTE_ENDINGS):
@@ -2324,6 +2378,8 @@ def grounding_anchor_issues(anchor, block_text):
     issues = []
     if anchor not in (block_text or ""):
         issues.append("grounding anchor is not an exact span from its transcript window")
+    elif _drops_qualifier(anchor, block_text):
+        issues.append("grounding anchor omits a negation or part of a number")
     if len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", anchor)) < 2:
         issues.append("grounding anchor is too short")
     if len(anchor) > 220:
@@ -2339,7 +2395,7 @@ def support_grounding_issues(detail, anchor):
     overlap = detail_terms.intersection(anchor_terms)
     if len(overlap) < 2:
         return ["support does not share enough concrete content with its source anchor"]
-    return []
+    return contradiction_issues(detail, anchor)
 
 
 def select_grounding_anchor(block_text, context):
@@ -2449,6 +2505,8 @@ def validate_section_row_metadata(block, section):
     else:
         if len(claim) > 50:
             issues.append("core claim exceeds 50 characters")
+        if window_has_usable_speech(block.get("text")):
+            issues.extend(contradiction_issues(claim, block["text"], claim=True))
         if claim.endswith(("…", "...")):
             issues.append("core claim is mechanically truncated")
         if "|" in claim:
@@ -2464,6 +2522,9 @@ def validate_section_row_metadata(block, section):
             issues.append("support metadata contains a table delimiter")
         if not normalize_structured_support(support, block.get("text", ""), section):
             issues.append("support metadata is weak, malformed, or ungrounded")
+            grounded = GROUNDED_SUPPORT_RE.fullmatch(support)
+            if grounded:
+                issues.extend(support_grounding_issues(grounded[2], grounded[3]))
     return issues
 
 
@@ -2587,6 +2648,9 @@ def validate_core_table(blocks, markdown):
             errors.append(f"mechanically truncated core claim: {window}")
 
         block_text = block_by_window[window].get("text", "")
+        if window_has_usable_speech(block_text):
+            for issue in contradiction_issues(claim, block_text, claim=True):
+                errors.append(f"{window}: core claim {issue}")
         quote_match = re.fullmatch(r"(?:原话[：:]\s*)?[“\"](.+?)[”\"]", support)
         if quote_match:
             quote = quote_match.group(1).strip()
@@ -2772,6 +2836,7 @@ def build_timeline_batch_prompt(blocks, metadata, detailed=False, repair=False, 
 9. “核心观点”不得照抄标题，不得使用省略号或机械截断，不得写“本节介绍了”等空话。
 10. 默认选择“论据”：必须给出本窗口里的具体机制、数据、案例、因果或边界条件，并在同一行末尾附 `<!--依据：“同窗逐字片段”-->`；依据必须逐字存在于该窗口且具体支撑转述，合并器会核验并在渲染时隐藏。`背景` 也必须附同样的同窗依据。只有原话逐字存在于本窗口、15-140 字、语义完整、脱离上下文仍可理解且比转述更有辨识度时，才选择“原话”。
 11. “原话”不得跨窗口拼接，不得以逗号或冒号结尾，不得使用无先行词的“这件事/这种可能性/它”，不得选择问题、寒暄、身份介绍、口头脚手架或统一占位；有效语音但只有过渡/背景时用“背景”，只有确实无有效语音时才能用“无可用证据”。两行内容都不得包含 `|`。
+12. 对照同窗原文逐项核实数值、单位、百分比与百分点、起止值、增减方向、否定词和人物、机构、模型名。优先保留原单位，不要推算未经原文说明的新数值。论据与背景的逐字依据应包含关键事实和必要的限定词。
 {proofread_instruction}
 
 转写文本：

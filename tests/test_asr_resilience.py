@@ -195,6 +195,7 @@ class ASRResilienceTests(unittest.TestCase):
             for chunk in chunks:
                 chunk.write_bytes(b"audio")
             checkpoint = root / "episode_asr_checkpoint.json"
+            (root / "episode.m4a").write_bytes(b"source media for checkpoint hashing")
 
             class InterruptedProvider:
                 def __init__(self):

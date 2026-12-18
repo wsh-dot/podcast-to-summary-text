@@ -277,6 +277,14 @@ Pass `--no-bbdown-auto-install` to disable automatic installation; a BBDown path
 
 Cookies are sensitive credentials. Do not print them, store them in reports, or commit them.
 
+## Evidence checks and ASR recovery
+
+Install the whole skill folder, including `scripts/evidence_checks.py`. The merger compares evidence and background with their exact anchors and checks core claims against the whole window. It flags common conflicts in measurements, percentages, direction, negation and some names. Review meaning and qualifications against the transcript, especially for complex paraphrases.
+
+Invalid parameters fail immediately. HTTP 401 and 403 signal authentication failures. HTTP 413 splits only inside the original window, up to four levels, and stops if the payload cannot shrink. HTTP 429 honors Retry-After seconds or dates within an eight-attempt budget per part. Consecutive 5xx errors stop after three attempts. Persistent transport errors and risk blocks retain the one-minute fallback.
+
+After each complete window the tool atomically updates `<base>_asr_checkpoint.json`. Version 2 checks the input identity, audio SHA-256, recognition settings, duration, segment length, contiguous prefix and checksum. Rotating a key does not invalidate a checkpoint. Legacy, damaged or mismatched files are preserved with a timestamp and `.bak` suffix. Restarting from the first window can incur new charges. Protect backups as transcript data. The checksum detects accidental corruption and does not authenticate the file.
+
 ## Verification
 
 Run:
@@ -289,7 +297,7 @@ python scripts/mimo_podcast_tool.py --help
 
 The self-test does not call any external API.
 
-All 133 tests passed with `python -m unittest discover -s tests -v`.
+All 155 tests passed with `python -m unittest discover -s tests -v`.
 
 Previous skill evaluation results
 

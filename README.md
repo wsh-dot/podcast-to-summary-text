@@ -15,7 +15,9 @@
 - 默认媒体解析同时生成转写 TXT、逐窗口 Markdown 时间线和完全离线 HTML 图文速览；只有明确“只转写”时才缩减产物。
 - HTML 使用 VisualBriefManifest v2，包含一句话总览、核心要点、开发启发、批判性思考和延伸问题。
 - 阿里 Fun-ASR-Flash 跳过峰值低于 −55 dB 的片段，保留时间窗口和断点。错误详情会遮蔽密钥。
-- 已通过 133 个单元测试和脚本自检。[上次技能评估记录](docs/skill-evaluation.md)包含 skill-judge `117/120（A）` 与 SkillOpt held-out gate `17/17`。
+- 时间线新增数字、单位、方向、否定和常见名称替换检查。ASR 按错误类型决定是否重试或拆分。
+- 断点 v2 校验音频内容和识别设置。旧版或不匹配的断点保留为 `.bak`，从首窗重跑可能重新计费。
+- 已通过 155 个单元测试和脚本自检。[上次技能评估记录](docs/skill-evaluation.md)包含 skill-judge `117/120（A）` 与 SkillOpt held-out gate `17/17`。
 
 它适合长音频和长视频内容。最终报告会包含：
 
