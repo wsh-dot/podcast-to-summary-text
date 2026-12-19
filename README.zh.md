@@ -287,6 +287,8 @@ Cookies 是敏感凭证。不要打印、写进报告或提交到仓库。
 
 ## 专业术语和全局深度总结
 
+使用 `--transcript-input 访谈_校对.txt --original-transcript 访谈_转写.txt --manual-sections-dir 访谈_agent_sections` 可在合并前逐窗核对校对稿。查看 `访谈_质量检查.json` 的检查范围和待复核窗口。独立自动校对遇到事实冲突会保留该窗预校稿，手工合并遇到冲突会停止。全局总结生成和重读时都会核对来源、指标与数字。规则检查无法判断所有语义，也无法消除原始识别错误。
+
 在已安装的技能目录运行以下命令，预校 AI、软件开发和工程造价术语。无需 API，也不会覆盖原稿。
 
 ```bash
@@ -323,7 +325,7 @@ python scripts/mimo_podcast_tool.py --help
 
 `--self-test` 不会调用任何外部 API。
 
-本次运行 `python -m unittest discover -s tests -v`，179 个测试全部通过。
+本次运行 `python -m unittest discover -s tests -v`，191 个测试全部通过。
 
 上次技能评估结果如下。
 

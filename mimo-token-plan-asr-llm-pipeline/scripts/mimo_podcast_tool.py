@@ -39,7 +39,7 @@ _added_scripts_path = _SCRIPTS_DIR not in sys.path
 if _added_scripts_path:
     sys.path.insert(0, _SCRIPTS_DIR)
 try:
-    from evidence_checks import contradiction_issues
+    from evidence_checks import contradiction_issues, proofreading_issues
     import global_summary
     from term_review import review_terms
     from visual_generation import generate_api_visual_brief
@@ -2065,7 +2065,7 @@ def validate_timeline_report(transcript_or_blocks, report):
     }
     if core_table["valid"]:
         try:
-            global_summary.check_links(report, core_table["rows"])
+            global_summary.check_links(report, core_table["rows"], blocks)
         except ValueError as exc:
             core_table["valid"] = False
             core_table["errors"].append(str(exc))
@@ -2986,11 +2986,25 @@ def generate_proofread_batch(llm_provider, blocks, metadata, min_ratio, repair=F
     return collected, duplicates, extras, invalid
 
 
+def _edit_risks(block, candidate, protected):
+    reasons = proofreading_issues(candidate, block["text"])
+    for item in protected:
+        if item["window"] == block["window"] and "term" in item:
+            term = item["term"]
+            if candidate.count(term) < block["text"].count(term):
+                reasons.append("可能的人名或歧义术语被改写")
+                break
+    return reasons
+
+
 def proofread_blocks_with_repair(llm_provider, blocks, metadata, min_ratio, label="校对转写"):
     """Proofread one independent block group, repairing or falling back per window."""
     terms = metadata.get("terminology", "")
     profile = metadata.get("term_profile", "auto")
-    blocks, edits = review_terms(blocks, terms, profile)
+    review = metadata.get("_quality_issues", [])
+    protected = []
+    blocks, edits = review_terms(blocks, terms, profile, review=protected)
+    review.extend(protected)
     required = {}
     for edit in edits:
         required.setdefault(edit["window"], set()).add(edit["after"])
@@ -3037,9 +3051,15 @@ def proofread_blocks_with_repair(llm_provider, blocks, metadata, min_ratio, labe
         window = block["window"]
         candidate = collected.get(window, "")
         candidate = review_terms([dict(block, text=candidate)], terms, profile)[0][0]["text"]
-        if (not proofread_candidate_ok(block["text"], candidate, min_ratio)
-                or not window_has_usable_speech(block["text"])
-                or any(term not in candidate for term in required.get(window, ()))):
+        reasons = _edit_risks(block, candidate, protected)
+        if not proofread_candidate_ok(block["text"], candidate, min_ratio):
+            reasons.append("校对结果缺失、过短或格式异常")
+        if any(term not in candidate for term in required.get(window, ())):
+            reasons.append("校对丢失已确认术语")
+        if reasons or not window_has_usable_speech(block["text"]):
+            if reasons and window_has_usable_speech(block["text"]):
+                review.append({"stage": "proofread", "window": window, "action": "保留预校稿",
+                               "reason": "、".join(reasons)})
             fallback_windows.append(window)
             candidate = block["text"]
         final_blocks.append({"window": window, "text": candidate.strip() or block["text"].strip()})
@@ -3744,6 +3764,7 @@ def parse_args():
         "--transcript-input",
         help="读取已有带 `[HH:MM-HH:MM]` 窗口的转写文本并跳过 ASR",
     )
+    parser.add_argument("--original-transcript", help="为已有校对稿提供原始转写，逐窗核对事实后再生成报告")
     parser.add_argument(
         "--export-ide-prompts",
         action="store_true",
@@ -4099,8 +4120,40 @@ def load_validated_timeline_report(path, transcript):
         or not validation["has_core_table"]
         or not validation["core_table_valid"]
     ):
-        raise VisualStageError(f"visual workflow report is not validated: {validation}")
+        errors = validation["core_table"]["errors"] + validation["missing"] + validation["extra"] + validation["duplicates"]
+        raise VisualStageError("visual workflow report is not validated: " + "；".join(errors))
     return report
+
+
+def _check_manual_edits(original, transcript, metadata):
+    before, after = map(parse_transcript_blocks, (original, transcript))
+    review = metadata["_quality_issues"]
+    windows = [block["window"] for block in before]
+    if len(set(windows)) != len(windows) or windows != [block["window"] for block in after]:
+        review.append({"stage": "proofread", "reason": "原稿与校对稿窗口缺失、重复或乱序", "action": "停止发布"})
+        raise ValueError("事实检查失败，请核对原稿与校对稿的时间窗口。")
+    protected = []
+    baseline, _ = review_terms(before, metadata["terminology"], metadata["term_profile"], review=protected)
+    review.extend(protected)
+    for block, edited in zip(baseline, after):
+        reasons = _edit_risks(block, edited["text"], protected)
+        if not proofread_candidate_ok(block["text"], edited["text"], 0.65):
+            reasons.append("校对稿为空、格式异常或过短")
+        if reasons:
+            review.append({"stage": "proofread", "window": block["window"], "action": "停止发布",
+                           "reason": "、".join(reasons)})
+    if any(item["action"] == "停止发布" for item in review):
+        raise ValueError("校对稿事实检查失败，请按质量检查报告复核对应窗口。")
+
+
+def _write_quality(path, quality):
+    issues = quality["issues"]
+    issues.sort(key=lambda item: (item.get("window", ""), item["stage"]))
+    status = quality.get("status", "review" if issues else "passed")
+    payload = dict(quality, status=status, issue_count=len(issues),
+                   review_windows=sorted({i["window"] for i in issues if i.get("window")}))
+    _atomic_write_text(path, json.dumps(payload, ensure_ascii=False, indent=2))
+    print(f"质量检查 {status}，{len(issues)} 项需关注，详见 {path}")
 
 
 def main():
@@ -4122,6 +4175,8 @@ def main():
     if not args.input and not args.transcript_input:
         print("错误: 缺少输入音频/视频文件路径、URL，或 --transcript-input。")
         sys.exit(2)
+    if args.original_transcript and (not args.transcript_input or args.input or args.transcribe_only or args.terms_only):
+        sys.exit("--original-transcript 需搭配 --transcript-input 校对稿。")
 
     visual_actions = sum(
         bool(value)
@@ -4184,6 +4239,7 @@ def main():
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     temp_dir = Path(tempfile.mkdtemp(prefix="mimo_asr_"))
+    quality = None
 
     try:
         start_time = time.time()
@@ -4231,11 +4287,27 @@ def main():
         )
         metadata["transcript_stage"] = "calibrated" if input_is_calibrated else "raw_asr"
 
+        if not args.transcribe_only and (not visual_actions or args.original_transcript):
+            suffix = "复验质量检查" if visual_actions else "质量检查"
+            quality_path = output_dir / f"{base_name}_{suffix}.json"
+            for source in (transcript_path, args.original_transcript, args.global_summary_file,
+                           args.enrich_report, args.terminology_file, args.visual_report_input):
+                if source and Path(source).resolve() == quality_path.resolve():
+                    raise ValueError("质量检查文件与输入同名，请另选输出目录。")
+            quality = {"windows": count_transcript_windows(transcript), "issues": [],
+                       "proofreading": "not_compared", "summary": "not_checked"}
+            metadata["_quality_issues"] = quality["issues"]
+            if args.original_transcript:
+                quality["proofreading"] = "manual_comparison"
+                _check_manual_edits(load_transcript_from_file(args.original_transcript), transcript, metadata)
+                metadata["transcript_stage"] = "calibrated"
+
         if args.enrich_report:
             old_report = load_validated_timeline_report(args.enrich_report, transcript)
             blocks = parse_transcript_blocks(transcript)
             rows, _ = core_table_rows(old_report)
             report = global_summary.enrich(old_report, blocks, rows, metadata)
+            quality["summary"] = "local" if "> 本地摘编" in report else "validated"
             target = output_dir / f"{base_name}_含全局总结.md"
             if target.resolve() == Path(args.enrich_report).resolve():
                 sys.exit("请另选输出目录或标题，避免覆盖原报告。")
@@ -4249,7 +4321,9 @@ def main():
             before = parse_transcript_blocks(transcript)
             if not before or len({b["window"] for b in before}) != len(before):
                 raise ValueError("术语预校需要有效且不重复的时间窗口。")
-            reviewed, audit = review_terms(before, metadata["terminology"], args.term_profile)
+            reviewed, audit = review_terms(before, metadata["terminology"], args.term_profile,
+                                           review=quality["issues"] if args.terms_only else None)
+            quality["proofreading"] = "terms_only" if args.terms_only else "automatic_comparison"
             if args.terms_only:
                 target = output_dir / f"{base_name}_术语预校.txt"
                 if target.resolve() == transcript_path.resolve():
@@ -4267,8 +4341,11 @@ def main():
 
         if visual_actions:
             metadata.pop("global_summary_file", None)
+            metadata.pop("_quality_issues", None)
             blocks = parse_transcript_blocks(transcript)
             report = load_validated_timeline_report(args.visual_report_input, transcript)
+            if quality is not None and "## 全局深度总结" in report:
+                quality["summary"] = "validated"
             if args.export_visual_prompts:
                 prompt_root = export_visual_prompts(
                     calibrated_transcript_blocks=blocks,
@@ -4423,8 +4500,13 @@ def main():
         if args.detailed and args.report_style != "timeline":
             report_suffix = "深度报告"
         report_path = output_dir / f"{base_name}_{report_suffix}.md"
+        if args.report_style == "timeline" and "## 全局深度总结" in report:
+            quality["summary"] = "local" if "> 本地摘编" in report else "validated"
         _atomic_write_text(report_path, report)
         metadata.pop("global_summary_file", None)
+        metadata.pop("_quality_issues", None)
+        _write_quality(quality_path, quality)
+        quality = None
         print(f"报告已保存: {report_path}")
         pipeline_complete = True
         if args.report_style == "timeline" and visual_llm_provider is not None:
@@ -4471,8 +4553,25 @@ def main():
         if not pipeline_complete:
             print("TXT 与 Markdown 已保留；生成并校验 HTML 后才能完成默认三产物任务。")
 
+    except (Exception, SystemExit) as exc:
+        if quality is not None:
+            quality["status"] = "blocked"
+            # Never copy raw exception strings, input text or credentials to the audit file.
+            if not any(i["action"] == "停止发布" for i in quality["issues"]):
+                refs = sorted(set(re.findall(r"\d{2}:\d{2}-\d{2}:\d{2}", str(exc))))
+                reason = type(exc).__name__
+                if "与所引窗口" in str(exc) or "全局总结" in str(exc):
+                    reason = "全局总结与来源或格式不符"
+                elif "校验失败" in str(exc) or isinstance(exc, VisualStageError):
+                    reason = "章节、观点或依据校验失败"
+                for window in refs or [""]:
+                    quality["issues"].append({"stage": "pipeline", "window": window,
+                                              "reason": reason, "action": "停止发布"})
+        raise
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
+        if quality is not None:
+            _write_quality(quality_path, quality)
 
 
 if __name__ == "__main__":

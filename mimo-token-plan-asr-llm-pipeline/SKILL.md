@@ -91,9 +91,13 @@ B站只能按 `urlparse(...).hostname` 判断；域名文本出现在路径、�
 2. 用 `--transcript-input <base>_转写.txt --terms-only` 预校专业术语，核对 `<base>_术语修正.json`，再由当前 Agent 对照原始稿逐窗校对并保存 `<base>_校对.txt`。已有可信校对稿直接复用。不得把术语预校当作完整校对。
 3. 每 6 窗生成 `<base>_agent_sections/batch_*.md`，遵守证据合同。
 4. 通读校对稿与所有批次，按时间线参考中的六项格式生成 `<base>_agent_sections/global_summary.json`。每条标注直接支持它的时间窗。质疑与行动建议明确属于分析，不能冒充受访者原话。
-5. 使用校对稿和 `--manual-sections-dir` 合并，检查报告开头的全局深度总结和来源链接，再继续 visual prompts、JSON 验证与固定渲染。
+5. 使用校对稿和 `--manual-sections-dir` 合并。有原始转写时同时传 `--original-transcript <base>_转写.txt`，逐窗检查校对改动。检查全局深度总结、来源链接与质量报告，再继续 visual prompts、JSON 验证与固定渲染。
 
 ### 专业术语与全局总结
+
+查看 `<base>_质量检查.json` 的 `review_windows` 与 `issues`。自动校对出现事实风险时保留该窗预校稿，手工稿与原始转写冲突时停止合并。逐条核对 `review` 或 `blocked` 项，修复后重跑。没有原稿比对时 `not_compared` 表示未检查校对改动。规则检查无法证明 ASR 本身正确。
+
+人名和缩写结合局部语境判断。按指标核对数值、等价单位、方向和条件。生成和重新加载报告时均要检查全局总结，手工修改应先更新 `global_summary.json` 再合并。
 
 默认 `--term-profile auto` 处理 AI 和软件开发常用写法，检测到造价上下文才启用工程造价词典。项目特殊术语优先用 `--terminology-file`。歧义词、人名、数字、条件和否定关系必须回看原文。
 

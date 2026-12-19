@@ -118,7 +118,7 @@ def _validate(summary, rows, sources):
                     raise ValueError(f"{key} 与窗口 {w} 缺乏内容关联")
             original = "\n".join(sources[w] for w in refs)
             if contradiction_issues(text, original):
-                raise ValueError(f"{key} 与所引窗口不一致或依据不足")
+                raise ValueError(f"{key} 与所引窗口 {'、'.join(refs)} 不一致或依据不足")
     if len(rows) >= 6:
         # A long recording cannot be summarized from a single cluster of opening windows.
         for i in range(3):
@@ -148,9 +148,12 @@ def _anchor(window):
     return "source-" + window.replace(":", "")
 
 
-def check_links(report, rows):
+def check_links(report, rows, blocks=None):
     """Legacy reports have no overview. New ones need one target per window."""
-    if not re.search(r"(?m)^## 全局深度总结\s*$", report):
+    headings = list(re.finditer(r"(?m)^## 全局深度总结[ \t]*$", report))
+    if not headings:
+        if '<a id="source-' in report or "](#source-" in report:
+            raise ValueError("全局总结标题缺失")
         return
     header = re.search(r"(?m)^## \d{2}:\d{2}-\d{2}:\d{2}\b", report)
     if not header:
@@ -165,6 +168,10 @@ def check_links(report, rows):
     targets = re.findall(r'(?m)^## (\d{2}:\d{2}-\d{2}:\d{2})[^\n]*\n\n<a id="([^"]+)"></a>', report)
     if targets != [(w, _anchor(w)) for w, *_ in rows]:
         raise ValueError("全局总结跳转目标缺失、重复或乱序")
+    if len(headings) != 1 or headings[0].start() >= header.start():
+        raise ValueError("全局总结标题重复或位置错误")
+    if blocks is not None:
+        _verify_rendered(intro[headings[0].start():].strip(), rows, blocks)
 
 
 def remove_anchors(text):
@@ -176,6 +183,31 @@ def _line(item):
     safe = re.sub(r"([\\*\x60_\[\]#|])", r"\\\1", safe)
     links = " · ".join(f"[{w}](#{_anchor(w)})" for w in item["source_windows"])
     return f"{safe} 〔{links}〕"
+
+
+def _verify_rendered(section, rows, blocks):
+    """Rebuild local extracts or decode the visible synthesis and recheck its citations."""
+    records = [_record(row) for row in rows if not row[3].startswith("无可用证据")]
+    if not records or section.startswith("## 全局深度总结\n\n> 本地摘编"):
+        if section != _render_summary(records, None).strip():
+            raise ValueError("全局总结与已验证速览表的本地摘编不符")
+        return
+    fields = {heading: key for key, (heading, _) in FIELDS.items()}
+    data = {key: [] for key in FIELDS}
+    key = None
+    for line in section.splitlines():
+        if line.startswith("### "):
+            key = fields.get(line[4:])
+        elif key and line.endswith("〕"):
+            text, _, links = line.rpartition(" 〔")
+            if key != "overview":
+                text = re.sub(r"^(?:-|\d+\.) ", "", text)
+            text = html.unescape(re.sub(r"\\([\\*\x60_\[\]#|])", r"\1", text))
+            refs = re.findall(r"\[(\d{2}:\d{2}-\d{2}:\d{2})\]\(#source-\d{4}-\d{4}\)", links)
+            data[key].append({"text": text, "source_windows": refs})
+    _validate(data, records, {b["window"]: b["text"] for b in blocks})
+    if section != _render_summary(records, data).strip():
+        raise ValueError("全局总结存在无法核对的条目或格式变更")
 
 
 def enrich(report, blocks, rows, metadata, *, provider=None, sections_dir=None):
@@ -199,6 +231,19 @@ def enrich(report, blocks, rows, metadata, *, provider=None, sections_dir=None):
             result = _model_summary(provider, records, sources)
         except Exception as exc:
             print(f"警告：全局综合未通过（{type(exc).__name__}），使用已验证的本地摘编。")
+            metadata.get("_quality_issues", []).append({
+                "stage": "summary", "action": "使用本地摘编", "reason": type(exc).__name__})
+    header = re.search(r"(?m)^## \d{2}:\d{2}-\d{2}:\d{2}\b", report)
+    if not header:
+        raise ValueError("未找到时间章节")
+    body = re.sub(r"(?m)^(## (\d{2}:\d{2}-\d{2}:\d{2})[^\n]*)$",
+                  lambda m: f'{m[1]}\n\n<a id="{_anchor(m[2])}"></a>', report[header.start():])
+    enriched = report[:header.start()].rstrip() + "\n\n" + _render_summary(records, result) + body
+    check_links(enriched, rows, blocks)
+    return enriched
+
+
+def _render_summary(records, result):
     lines = ["## 全局深度总结", ""]
     if not records:
         lines.extend(["所有窗口均无有效转写，无法提炼全局结论。", ""])
@@ -217,11 +262,4 @@ def enrich(report, blocks, rows, metadata, *, provider=None, sections_dir=None):
                 prefix = "" if key == "overview" else (f"{index}. " if key == "argument" else "- ")
                 lines.append(prefix + _line(item))
             lines.append("")
-    header = re.search(r"(?m)^## \d{2}:\d{2}-\d{2}:\d{2}\b", report)
-    if not header:
-        raise ValueError("未找到时间章节")
-    body = re.sub(r"(?m)^(## (\d{2}:\d{2}-\d{2}:\d{2})[^\n]*)$",
-                  lambda m: f'{m[1]}\n\n<a id="{_anchor(m[2])}"></a>', report[header.start():])
-    enriched = report[:header.start()].rstrip() + "\n\n" + "\n".join(lines) + "\n---\n\n" + body
-    check_links(enriched, rows)
-    return enriched
+    return "\n".join(lines) + "\n---\n\n"

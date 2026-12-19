@@ -137,3 +137,11 @@ open ai -> OpenAI
 - 单个窗口校对结果没有异常缩短。
 - 后续报告章节数仍等于 transcript 窗口数。
 
+## 事实检查与复核
+
+跨窗对比要求标签同序且唯一。独立自动校对逐窗比较数值与单位、常见指标、方向、动作否定和条件。遇到冲突时保留该窗术语预校稿。人名线索和局部技术语境决定是否统一 LoRA、RAG 等写法。存疑时保留原拼写。禁用词典只关闭术语替换。
+
+手工稿合并时运行 `python scripts/mimo_podcast_tool.py --transcript-input 访谈_校对.txt --original-transcript 访谈_转写.txt --manual-sections-dir 访谈_agent_sections`。请沿用预校时的词典设置。发现冲突会停止合并并保留输入文件。核实原音和对应窗口，修正后重跑。
+
+`<base>_质量检查.json` 记录本次运行的检查范围、问题、处置和待复核窗口。歧义词可能出现在记录中。自动回退或保留歧义词时状态为 `review`，阻断时为 `blocked`。仅 `passed` 表示本次已执行的规则未发现问题。查看 `proofreading` 和 `summary` 确认检查范围。未提供原稿的既有校对稿、inline 和 skip 不具备单独的校对前后比对。图文阶段附带原稿时另写 `<base>_复验质量检查.json`。
+

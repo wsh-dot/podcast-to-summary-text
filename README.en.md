@@ -279,6 +279,8 @@ Cookies are sensitive credentials. Do not print them, store them in reports, or 
 
 ## Professional terminology and global synthesis
 
+Pass `--transcript-input episode_校对.txt --original-transcript episode_转写.txt --manual-sections-dir episode_agent_sections` to compare windows before merging. Review the scope and flagged windows in `episode_质量检查.json`. Separate automatic proofreading falls back per window on factual conflicts. A manual merge stops for review. Generation and reload both check the synthesis against cited windows. These rules cannot establish ASR accuracy or verify every inference.
+
 Run `python scripts/mimo_podcast_tool.py --transcript-input episode_转写.txt --terms-only` inside the skill folder for a local terminology pass and a window-level change log. Use `--term-profile auto|ai|software|cost|custom|off`. Each explicit `alias -> canonical` rule goes on a separate line in the UTF-8 file passed to `--terminology-file`. Plain term lists remain hints. See [proofreading](mimo-token-plan-asr-llm-pipeline/references/proofreading.en.md).
 
 Timeline reports now include a 30-second overview, up to five insights, the argument, evidence, critical questions and suggested actions. Each item links to the supporting windows. IDE agents save `global_summary.json` alongside batch files. API mode uses the selected LLM for one additional synthesis and at most one format repair. If unavailable, the output identifies the local digest. Use `--global-summary local` for the digest or `--global-summary off` for the previous layout.
@@ -309,7 +311,7 @@ python scripts/mimo_podcast_tool.py --help
 
 The self-test does not call any external API.
 
-All 179 tests passed with `python -m unittest discover -s tests -v`.
+All 191 tests passed with `python -m unittest discover -s tests -v`.
 
 Previous skill evaluation results
 

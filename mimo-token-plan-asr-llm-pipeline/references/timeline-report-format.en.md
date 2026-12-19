@@ -126,6 +126,12 @@ The CLI inserts the overview before the original timeline. Use `--global-summary
 - Do not invent guests, hosts, products, claims, quotes, or missing segment content.
 - If metadata is absent, omit that metadata line rather than writing "unknown".
 
+## Rechecking the synthesis
+
+Generation and reload both validate the six visible sections, links and cited windows. Checks include common metric/value pairs, trends, negations and explicit contradictions of required conditions. Selected time, length and mass units allow exact conversions such as 1500 ms to 1.5 s. Percentages and percentage points remain distinct.
+
+The local digest must be reproducible from the validated table. Edit `global_summary.json` and merge again to preserve the expected Markdown structure and links. Legacy reports without a synthesis remain readable. Rules cannot verify all natural-language inferences.
+
 ## Brief Style
 
 The `brief` report style is the legacy compact summary. It may include a short content timeline, but it is not required to produce full timecode sections or the final scan table.

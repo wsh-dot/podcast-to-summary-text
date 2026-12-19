@@ -129,3 +129,11 @@ After proofreading, verify:
 - No single window output is abnormally short.
 - The final report still has one time section per transcript window.
 
+## Reviewing factual changes
+
+Separate proofreading compares measurements, named metrics, trends, negation and conditions within each window. A risky edit falls back to the terminology pass for that window. Local context and speaker cues protect ambiguous names such as Lora. Check unresolved spellings against the recording.
+
+For manual work, run `python scripts/mimo_podcast_tool.py --transcript-input episode_校对.txt --original-transcript episode_转写.txt --manual-sections-dir episode_agent_sections` with the same terminology settings. A mismatch stops the merge and preserves both inputs. Resolve the flagged windows and run again.
+
+Read `<base>_质量检查.json` for the scope of this run, reasons, actions and windows. The file can include ambiguous terms. A fallback or uncertain spelling yields `review`. Blocking failures yield `blocked`. A `passed` result applies only to the rules run. Inspect `proofreading` and `summary` for skipped stages. Inline and skip modes have no separate edit comparison unless an original transcript is supplied. Visual runs with an original transcript use `<base>_复验质量检查.json`.
+
