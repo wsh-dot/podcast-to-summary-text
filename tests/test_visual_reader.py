@@ -314,8 +314,10 @@ class VisualReaderOrchestrationTests(unittest.TestCase):
             self.assertIn("<symbol", html)
             self.assertIn('type="search"', html)
             self.assertIn('data-source-windows="00:00-00:30 00:30-01:00"', html)
-            self.assertIn("--color-primary:#CC8800", html)
-            self.assertIn("--color-secondary:#C55221", html)
+            self.assertIn('id="reader"', html)
+            self.assertIn('id="atlas"', html)
+            self.assertIn('id="wall"', html)
+            self.assertIn('id="note"', html)
             self.assertIn("--color-focus:#1D4ED8", html)
             self.assertIn('var(--font-display)', html)
             self.assertIn("input[type=search]:hover", html)
@@ -362,17 +364,17 @@ class VisualReaderOrchestrationTests(unittest.TestCase):
                 "layered-diagram",
                 "metrics-diagram",
                 "<svg",
-                "--color-primary:#CC8800",
-                "--color-secondary:#C55221",
                 "--color-focus:#1D4ED8",
-                "--color-surface-apricot:#FBE9D8",
-                "--color-surface-sand:#F2E6D2",
-                "--color-surface-rose:#F7E3DC",
-                ".summary-card:nth-child(4n+2)",
-                ".chapter-section:nth-child(even) .summary-card:nth-child(4n+1)",
-                "grid-template-columns:repeat(2,minmax(0,1fr))",
-                "@media(max-width:680px)",
-                "@media(hover:none)",
+                ".theme-0",
+                ".theme-4",
+                "grid-template-columns:19% minmax(0,1fr) 22%",
+                "@media(max-width:760px)",
+                "@media print",
+                "prefers-reduced-motion",
+                "章节精读",
+                "知识探索",
+                'type="search"',
+                'id="export"',
                 "min-height:44px",
             ):
                 self.assertIn(expected, page)
@@ -398,13 +400,35 @@ class VisualReaderOrchestrationTests(unittest.TestCase):
                     self.assertIn(evidence["label"], page)
             for forbidden in (
                 "<img",
-                "type=\"search\"",
-                "Current chapter",
-                "Chapter navigation",
                 "visual-brief-data",
                 "TRANSCRIPT_ONLY_SENTINEL",
             ):
                 self.assertNotIn(forbidden, page)
+
+    def test_reader_uses_elapsed_hours_and_minutes_for_media_links(self):
+        reader = load_visual_reader()
+        self.assertEqual(9900, reader._window_start_seconds("02:45-02:48"))
+        self.assertIn("t=9900", reader._source_link(
+            "https://www.bilibili.com/video/BV123", "02:45-02:48", True))
+        self.assertNotIn("t=9900", reader._source_link(
+            "https://example.com/audio", "02:45-02:48", True))
+        self.assertEqual("", reader._source_link(None, "02:45-02:48", True))
+
+    def test_reader_only_exposes_verified_same_window_excerpts(self):
+        reader = load_visual_reader()
+        blocks = reader.validate_visual_brief(
+            TRANSCRIPT_BLOCKS, valid_manifest(), {"kind": "audio", "url": None})
+        md = (
+            "## 00:00-00:30 Intro\n\n<script>unsafe()</script>\n\n"
+            "## 00:30-01:00 Next\n\nBody\n\n## 核心观点速览\n"
+            "|00:00-00:30|Intro|A|论据：A <!--依据：“Revenue grew 20 percent”-->|\n"
+            "|00:30-01:00|Next|B|原话：“Revenue grew 20 percent”|\n"
+        )
+        entries = reader._window_entries(blocks, md, None, False)
+        self.assertIn("&lt;script&gt;", entries["00:00-00:30"])
+        self.assertIn("Revenue grew 20 percent", entries["00:00-00:30"])
+        self.assertNotIn("Revenue grew 20 percent", entries["00:30-01:00"])
+        self.assertNotIn("after the launch", entries["00:00-00:30"])
 
     def test_version_two_rejects_long_one_line_overview(self):
         manifest = compact_manifest()

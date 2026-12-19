@@ -31,6 +31,7 @@ mimo-token-plan-asr-llm-pipeline/
 - 转写说明
 - 方便快速浏览的“核心观点速览”表格
 - HTML 使用 VisualBriefManifest v2，包含一句话总览、核心要点、开发启发、批判性思考和延伸问题
+- 离线 HTML 首页按章节展示卡片。进入「章节精读」查看来源、记录笔记，或用「知识探索」按主题阅读。按 `/` 搜索。收藏和笔记保存在浏览器中，笔记可导出为 Markdown。安装时保留整个 Skill 目录，包括 `scripts/reader.css` 和 `scripts/reader.js`。
 - 开发启发至少覆盖 RAG/上下文工程、模型训练与数据、Agent 构建与可靠性、Agent 开发学习路径
 
 默认报告是严格的时间线报告：

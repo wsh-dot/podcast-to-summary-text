@@ -113,6 +113,8 @@ ASR 断点 v2 只恢复输入标识、音频 SHA-256、服务与模型参数、�
 
 ### Manual visual
 
+新生成的 HTML 使用首页章节卡、章节精读和知识探索三个视图。保留完整 scripts 目录，包括 reader.css、reader.js 和 timeline_text.py。精读旁注只显示对应时间窗可核对的摘录，多个来源必须完整保留。时间标签为时:分。收藏与笔记使用浏览器本地存储，笔记可导出为 Markdown。
+
 必须先有校对 transcript 和已验证 Markdown。依次运行 export prompts → 保存 JSON-only batch → prepare synthesis → 保存 `manifest.json` → fixed render。禁止接受模型生成的 HTML、CSS、JavaScript、SVG 或资产路径。具体命令、schema、密度与失败合同见 `references/visual-html-report*.md`。
 
 ## 不可破坏的约束

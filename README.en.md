@@ -31,6 +31,7 @@ It is designed for long-form audio and video content. The final report contains:
 - a transcription note
 - a final core ideas table for quick scanning
 - a VisualBriefManifest v2 HTML interpretation with a one-line overview, core insights, developer takeaways, critical thinking, and further questions
+- The offline reader opens with chapter cards. Switch to Read for evidence and private notes, or Explore to browse by topic. Press `/` to search. Bookmarks and notes use browser storage. Export notes as Markdown to keep a portable copy. Install the full skill folder including `scripts/reader.css` and `scripts/reader.js`.
 - developer takeaways covering RAG/context engineering, model training/data, Agent construction/reliability, and an Agent-development learning path
 
 The default report style is a strict timeline report:

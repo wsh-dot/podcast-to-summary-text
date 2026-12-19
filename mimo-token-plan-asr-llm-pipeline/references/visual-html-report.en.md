@@ -69,24 +69,15 @@ Bilibili visual media must use pinned BBDown 1.6.3 with `--video-only --video-as
 
 ## 5. Reader and offline contract
 
-The regular reader contains overview, core insights, chapter navigation, evidence, six infographic types, and optional representative frames. The compact editorial reader uses an approximately 1080px single-column layout, renderer-owned CSS/SVG graphics, and source-window labels; it contains no search, sticky sidebar, video frames, serialized manifest, or full transcript.
+Both profiles share a three-view reader. Keep reader.css, reader.js and timeline_text.py with the scripts during installation. The renderer inlines styles and scripts.
 
-- The visual intent is a warm, confident, modern editorial poster. Use semantic tokens: amber `--color-primary: #CC8800`, burnt orange `--color-secondary: #C55221`, surface `#FFFFFF`, and text `#111827`; body copy must not depend on ad hoc raw colors.
-- The compact profile uses a cream canvas and distinct SECTION groups. Each chapter keeps its title and source tags above a deterministic 3–5 card split of the complete summary, using semantic sentence boundaries and a two-column white-card grid. Concatenating card bodies in order must reproduce the original summary exactly. Infographics span the full width below the cards; below 680px the content cards become one column. The regular reader uses a burnt-orange hero, cream grid canvas, and white navigation/chapter cards. Both profiles share one typography, color, spacing, and focus language.
-- Every compact content card explicitly provides `title` and `text` as `SourcedText`. The 4–24 character title answers “what does this show / why does it matter” with a takeaway, contrast, causal claim, or action. It must not equal the body, copy or truncate the body opening, add an ellipsis to the first clause, or merely paraphrase that opening. Concatenating all card `text` fields must still reproduce the chapter `summary` exactly.
-- The v2 Reader adds a “From insight to action” section after the chapters: 4–5 developer takeaways plus parallel “Assumptions to validate” and “Questions to explore” groups. Each item must lead to an engineering action, validation method, or decision and retain evidence windows.
-- Display typography prefers Chakra Petch and mono typography prefers JetBrains Mono. Never fetch fonts over the network; use the system fallbacks declared in the embedded CSS.
-- Interactive links, search inputs, and disclosures have a minimum 44px touch target. Links provide default, hover, focus-visible, and active states where relevant; search provides default, hover, and focus-visible states.
-- Escape every untrusted string.
-- Generate image paths inside the sibling assets directory only.
-- Images need width/height, stable aspect ratio, lazy loading, async decoding, alt text, and captions.
-- Embed CSS, enhancement JavaScript, icons, and page data.
-- No CDN, remote font, analytics, tracking, remote image, or runtime package.
-- JavaScript may enhance local search, current chapter, mobile chapter navigation, and printing only.
-- Without JavaScript, text, anchors, visuals, and images remain available.
-- Use a single column with mobile chapter disclosure at 375/768 and the three-column reader at 1024/1440.
-- Include skip navigation, visible focus, sequential headings, reduced motion, and print expansion.
-- Prohibit low-contrast small amber text, missing focus outlines, decorative gradient overload, indiscriminate pill shapes, inconsistent card spacing, and hover-only information.
+- Home shows illustrated chapter covers with titles, time ranges, grid/list switching and bookmarks. Keep the overview, core insights and all v2 interpretation groups.
+- Reading uses a chapter rail, body and margin notes on wide screens. Smaller screens use a chapter disclosure and tabs. Each compact chapter preserves its 3–5 sourced cards in order. Titles add meaning and card bodies concatenate to the exact summary. Retain all six diagram types and the text fallback.
+- Explore groups up to five chapter nodes at a time. Connections indicate membership only. Select a node to inspect its summary, sources and full chapter.
+- Use validated Markdown analysis. Show excerpts only on exact matches in the corresponding calibrated window. Keep every declared source window. Convert HH:MM to seconds for supported media links. External media requires an explicit click.
+- Keep bookmarks and notes in browser storage scoped to the report. Offer Markdown export even if persistence is blocked. Never upload notes or request network resources automatically.
+- Ordinary reports retain verified sibling frames with dimensions, lazy decoding, alt text and captions. Compact reports remain single files without frames, serialized manifests or the full transcript.
+- Escape all content. Use only fixed scripts and local system fonts. Keep chapters, anchors and windows readable without scripts. Print all chapters without private notes. Support keyboard navigation, visible focus, reduced motion and 44px controls.
 
 ## 6. Failure matrix
 
@@ -120,7 +111,7 @@ The prepare stage requires the exact expected batch filename set. Missing, extra
 ## 8. Visual and accessibility QA
 
 - [ ] No horizontal scrolling at 375, 390, 768, 1024, or 1440px; long titles wrap without colliding with decorative copy.
-- [ ] Each compact chapter summary becomes 3–5 two-column content cards and collapses to one column below 680px; titles add interpretation instead of repeating body openings, concatenating all card bodies exactly reproduces the original summary, and infographics span the width below.
+- [ ] Each compact chapter has 3–5 titled cards in reading order. Bodies match the original summary exactly. Verify source navigation, notes and topic selection.
 - [ ] V2 includes a one-line overview, core insights, at least four developer-learning directions, critical thinking, and further questions; each takeaway explains what, why, and how.
 - [ ] All six infographic types, text fallback, video frames, navigation, search, and source links use the same semantic tokens.
 - [ ] Tab reaches the skip link, every link, search, and disclosure; focus outlines are at least 3px and never clipped.

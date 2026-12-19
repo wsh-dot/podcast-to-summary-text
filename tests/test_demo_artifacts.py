@@ -93,6 +93,11 @@ class PublishedDemoTests(unittest.TestCase):
         self.assertEqual(77, len(blocks))
         self.assertEqual(5, len(manifest["chapters"]))
         self.assertEqual(8, sum(len(chapter["visuals"]) for chapter in manifest["chapters"]))
+        self.assertEqual(77, page.count('class="entry"'))
+        self.assertEqual(76, page.count('<small>校对稿摘录</small>'))
+        self.assertIn('BV1YR5E6EE9o?t=9900', page)
+        for view in ("home", "reader", "atlas"):
+            self.assertIn(f'id="{view}"', page)
         self.assertEqual(5, page.count('class="chapter-section"'))
         self.assertEqual(
             sum(len(chapter["summary_cards"]) for chapter in manifest["chapters"]),
