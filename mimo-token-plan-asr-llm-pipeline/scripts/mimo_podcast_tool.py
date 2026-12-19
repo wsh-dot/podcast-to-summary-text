@@ -40,6 +40,7 @@ if _added_scripts_path:
     sys.path.insert(0, _SCRIPTS_DIR)
 try:
     from evidence_checks import contradiction_issues, proofreading_issues
+    from pipeline_cache import DISABLED, PipelineCache, atomic_text, digest
     import global_summary
     from term_review import review_terms
     from visual_generation import generate_api_visual_brief
@@ -1122,6 +1123,7 @@ class OpenAICompatibleLLMProvider(BaseLLMProvider):
     name = "openai-compatible"
 
     def __init__(self, api_key, base_url, model, provider_name="openai-compatible"):
+        self.base_url = base_url.rstrip("/")
         self.client = load_openai_client(api_key, base_url)
         self.model = model
         self.provider_name = provider_name
@@ -1883,15 +1885,7 @@ def _write_asr_checkpoint(path, identity, blocks):
 
 
 def _atomic_write_text(path, text):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    staged = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        staged.write_text(text, encoding="utf-8")
-        os.replace(staged, path)
-    finally:
-        if staged.exists():
-            staged.unlink()
+    atomic_text(path, text)
 
 
 def _transcribe_asr_part(provider, chunk, index, count, label, sleep_fn, *, split_depth=0):
@@ -1933,6 +1927,7 @@ def transcribe_audio(
     checkpoint_path=None,
     checkpoint_id=None,
     retry_sleep=time.sleep,
+    cache=DISABLED,
 ):
     if duration_seconds is None:
         duration_seconds = get_audio_duration(audio_path)
@@ -1949,13 +1944,20 @@ def transcribe_audio(
         expected_windows.append(f"{start_label}-{end_label}")
     checkpoint_id = checkpoint_id or str(Path(audio_path).resolve())
     transcript_blocks = []
-    if checkpoint_path:
+    if checkpoint_path or cache.root:
         identity = _checkpoint_identity(
             audio_path, checkpoint_id, asr_provider, segment_minutes, duration_seconds
         )
-        transcript_blocks = _load_asr_checkpoint(checkpoint_path, identity, expected_windows)
-        if transcript_blocks:
-            print(f"恢复 ASR checkpoint: {len(transcript_blocks)}/{len(chunks)} 个窗口")
+        if checkpoint_path:
+            transcript_blocks = _load_asr_checkpoint(checkpoint_path, identity, expected_windows)
+        completed = cache.slot("asr", [identity, expected_windows])
+        saved = completed.load(lambda data: _checkpoint_issue(data, identity, expected_windows) is None
+                               and len(data["blocks"]) == len(expected_windows))
+        if saved:
+            print(f"恢复已完成的 ASR 转写，跳过 {len(chunks)} 个片段的上传。")
+            return blocks_to_transcript(saved["blocks"])
+    if transcript_blocks:
+        print(f"恢复 ASR checkpoint: {len(transcript_blocks)}/{len(chunks)} 个窗口")
     for i, chunk in enumerate(chunks):
         window_label = expected_windows[i]
         if i < len(transcript_blocks):
@@ -1998,6 +2000,8 @@ def transcribe_audio(
         if checkpoint_path:
             _write_asr_checkpoint(checkpoint_path, identity, transcript_blocks)
 
+    if cache.root and transcript_blocks:
+        completed.save(dict(identity, blocks=transcript_blocks, checksum=_json_digest([identity, transcript_blocks])))
     full_transcript = blocks_to_transcript(transcript_blocks)
     print(f"\n转写完成，总字数: {len(full_transcript)} 字符")
     return full_transcript
@@ -2997,20 +3001,59 @@ def _edit_risks(block, candidate, protected):
     return reasons
 
 
+def _review_terms_cached(blocks, metadata, review):
+    terms, profile = metadata.get("terminology", ""), metadata.get("term_profile", "auto")
+    cache = metadata.get("_cache", DISABLED)
+    slot = cache.slot("terms", [blocks, terms, profile])
+    def valid(data):
+        return (isinstance(data, list) and len(data) == 3 and all(isinstance(x, list) for x in data)
+                and len(data[0]) == len(blocks) and all(
+                    b["window"] == raw["window"] and isinstance(b["text"], str)
+                    and not proofreading_issues(b["text"], raw["text"])
+                    for b, raw in zip(data[0], blocks)))
+    result = slot.load(valid)
+    if result is None:
+        protected = []
+        reviewed, edits = review_terms(blocks, terms, profile, review=protected)
+        result = slot.save([reviewed, edits, protected])
+    review.extend(result[2])
+    return result[0], result[1]
+
+
 def proofread_blocks_with_repair(llm_provider, blocks, metadata, min_ratio, label="校对转写"):
     """Proofread one independent block group, repairing or falling back per window."""
     terms = metadata.get("terminology", "")
     profile = metadata.get("term_profile", "auto")
     review = metadata.get("_quality_issues", [])
     protected = []
-    blocks, edits = review_terms(blocks, terms, profile, review=protected)
+    raw = blocks
+    blocks, edits = _review_terms_cached(blocks, metadata, protected)
     review.extend(protected)
     required = {}
     for edit in edits:
         required.setdefault(edit["window"], set()).add(edit["after"])
+    cache = metadata.get("_cache", DISABLED)
+    slots, resumed, pending = {}, {}, []
+    for block, original in zip(blocks, raw):
+        window = block["window"]
+        slot = cache.slot("proofread", [
+            original, build_proofread_batch_prompt([block], metadata), llm_system_message("proofread"),
+            profile, min_ratio, LLM_MAX_TOKENS_PROOFREAD_BATCH,
+        ], llm_provider)
+        slots[window] = slot
+        saved = slot.load(lambda text: isinstance(text, str)
+                          and proofread_candidate_ok(block["text"], text, min_ratio)
+                          and not _edit_risks(block, text, protected)
+                          and all(term in text for term in required.get(window, ())))
+        if saved is None:
+            pending.append(block)
+        else:
+            resumed[window] = saved
+    if not pending:
+        return [dict(b, text=resumed[b["window"]]) for b in blocks]
     collected, duplicates, extras, invalid = generate_proofread_batch(
         llm_provider,
-        blocks,
+        pending,
         metadata,
         min_ratio=min_ratio,
         repair=False,
@@ -3023,32 +3066,20 @@ def proofread_blocks_with_repair(llm_provider, blocks, metadata, min_ratio, labe
     if invalid:
         print(f"  警告: {label} 输出过短或格式异常，将逐窗口修复: {', '.join(invalid)}")
 
-    blocks_by_window = {block["window"]: block for block in blocks}
-    repair_windows = [
-        block["window"]
-        for block in blocks
-        if block["window"] not in collected
-    ]
-    for window in repair_windows:
-        repaired, repair_duplicates, repair_extras, repair_invalid = generate_proofread_batch(
-            llm_provider,
-            [blocks_by_window[window]],
-            metadata,
-            min_ratio=min_ratio,
-            repair=True,
-            label=f"{label} 修复 {window}",
-        )
-        if repair_duplicates:
-            print(f"  警告: 修复窗口 {window} 输出重复窗口: {', '.join(repair_duplicates)}")
-        if repair_extras:
-            print(f"  警告: 修复窗口 {window} 输出额外窗口，已忽略: {', '.join(repair_extras)}")
-        if window in repaired and window not in repair_invalid:
-            collected[window] = repaired[window]
-
-    final_blocks = []
     fallback_windows = []
-    for block in blocks:
+    # Save good windows before attempting any repair that might fail mid-batch.
+    for block in sorted(pending, key=lambda b: b["window"] not in collected):
         window = block["window"]
+        if window not in collected:
+            repaired, repair_duplicates, repair_extras, repair_invalid = generate_proofread_batch(
+                llm_provider, [block], metadata, min_ratio=min_ratio, repair=True, label=f"{label} 修复 {window}",
+            )
+            if repair_duplicates:
+                print(f"  警告: 修复窗口 {window} 输出重复窗口: {', '.join(repair_duplicates)}")
+            if repair_extras:
+                print(f"  警告: 修复窗口 {window} 输出额外窗口，已忽略: {', '.join(repair_extras)}")
+            if window in repaired and window not in repair_invalid:
+                collected[window] = repaired[window]
         candidate = collected.get(window, "")
         candidate = review_terms([dict(block, text=candidate)], terms, profile)[0][0]["text"]
         reasons = _edit_risks(block, candidate, protected)
@@ -3062,11 +3093,13 @@ def proofread_blocks_with_repair(llm_provider, blocks, metadata, min_ratio, labe
                                "reason": "、".join(reasons)})
             fallback_windows.append(window)
             candidate = block["text"]
-        final_blocks.append({"window": window, "text": candidate.strip() or block["text"].strip()})
+        else:
+            slots[window].save(candidate.strip())
+        resumed[window] = candidate.strip() or block["text"].strip()
 
     if fallback_windows:
         print("以下窗口保留校对前的术语预校文本: " + ", ".join(fallback_windows))
-    return final_blocks
+    return [dict(block, text=resumed[block["window"]]) for block in blocks]
 
 
 def proofread_transcript(
@@ -3117,12 +3150,17 @@ def generate_brief_report(llm_provider, transcript, metadata, detailed=False):
         {"role": "system", "content": llm_system_message("brief")},
         {"role": "user", "content": prompt},
     ]
-    return complete_with_retry(
+    slot = metadata.get("_cache", DISABLED).slot("brief", [messages, detailed], llm_provider)
+    saved = slot.load(lambda value: isinstance(value, str) and value.strip())
+    if saved:
+        return saved
+    result = complete_with_retry(
         llm_provider,
         messages,
         max_tokens=LLM_MAX_TOKENS_STANDARD if not detailed else LLM_MAX_TOKENS_TIMELINE_BATCH,
         label="生成 brief 报告",
     )
+    return slot.save(result) if result.strip() else result
 
 
 def collect_sections_from_output(output, expected_windows):
@@ -3146,8 +3184,26 @@ def generate_timeline_batch(
     label="生成时间章节",
     inline_proofread=False,
 ):
+    cache = metadata.get("_cache", DISABLED)
+    slots, resumed, pending = {}, {}, []
+    for block in blocks:
+        window = block["window"]
+        slot = cache.slot("timeline", [
+            build_timeline_batch_prompt([block], metadata, detailed=detailed, inline_proofread=inline_proofread),
+            llm_system_message("timeline"), LLM_MAX_TOKENS_TIMELINE_BATCH,
+        ], llm_provider)
+        slots[window] = slot
+        saved = slot.load(lambda section: isinstance(section, str)
+                          and extract_time_sections(section) == [window]
+                          and not validate_section_row_metadata(block, section))
+        if saved is None:
+            pending.append(block)
+        else:
+            resumed[window] = saved
+    if not pending:
+        return resumed, [], []
     prompt = build_timeline_batch_prompt(
-        blocks,
+        pending,
         metadata,
         detailed=detailed,
         repair=repair,
@@ -3163,7 +3219,12 @@ def generate_timeline_batch(
         max_tokens=LLM_MAX_TOKENS_TIMELINE_BATCH,
         label=label,
     )
-    return collect_sections_from_output(output, [block["window"] for block in blocks])
+    sections, duplicates, extras = collect_sections_from_output(output, [b["window"] for b in pending])
+    for block in pending:
+        window = block["window"]
+        if window in sections and not validate_section_row_metadata(block, sections[window]):
+            slots[window].save(sections[window])
+    return {**resumed, **sections}, duplicates, extras
 
 
 def repair_missing_sections(
@@ -3540,8 +3601,16 @@ def export_ide_prompts(
     sections_dir.mkdir(parents=True, exist_ok=True)
 
     batches = list(chunk_list(blocks, batch_size))
+    fingerprint = digest([blocks, batch_size, detailed, metadata_for_prompt(metadata)])
+    manifest_path = root / "manifest.json"
+    if manifest_path.is_file():
+        previous = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if previous.get("source") != fingerprint and any(sections_dir.iterdir()):
+            raise ValueError("现有 IDE 章节与本次输入或设置不匹配，请指定新的 --ide-prompts-dir。")
     manifest = {
-        "version": 1,
+        "version": 2,
+        "source": fingerprint,
+        "blocks_sha256": digest(blocks),
         "base_name": base_name,
         "batch_size": batch_size,
         "window_count": len(blocks),
@@ -3571,9 +3640,17 @@ def export_ide_prompts(
             "---\n\n"
             f"{prompt_text}"
         )
-        (prompts_dir / prompt_name).write_text(full_prompt, encoding="utf-8")
+        _atomic_write_text(prompts_dir / prompt_name, full_prompt)
+        status = "pending"
+        result_file = sections_dir / section_name
+        if result_file.is_file():
+            existing, duplicates = split_report_sections(result_file.read_text(encoding="utf-8"))
+            check = validate_section_map(batch, existing)
+            status = ("review" if duplicates or check["missing"] or check["extra"]
+                      or check["invalid_row_metadata"] else "validated")
         manifest["batches"].append({
             "index": index,
+            "status": status,
             "windows": [block["window"] for block in batch],
             "prompt": f"prompts/{prompt_name}",
             "section_output": f"sections/{section_name}",
@@ -3582,7 +3659,8 @@ def export_ide_prompts(
     merge_transcript = str(transcript_path) if transcript_path else f"{base_name}_转写.txt"
     if metadata.get("global_summary", "auto") == "auto":
         (root / "global_summary.prompt.md").write_text(
-            global_summary.CONTRACT + "\n读取全部校对稿及 sections/ 下按时间排序的批次，"
+            global_summary.CONTRACT + "\n超长访谈请先合并章节，按 sections/summary_levels/ 中的提示逐层保存结果并重复合并。"
+            "常规访谈读取全部校对稿及 sections/ 下按时间排序的批次，"
             "将综合结果保存为 sections/global_summary.json。\n", encoding="utf-8"
         )
         manifest["global_summary_prompt"] = "global_summary.prompt.md"
@@ -3612,7 +3690,7 @@ python scripts/mimo_podcast_tool.py --transcript-input "{merge_transcript}" --ma
 - The script removes those row-metadata lines from the body, renders the core table locally, rejects missing or ungrounded rows, and validates before writing.
 """
     (root / "README.md").write_text(readme, encoding="utf-8")
-    (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    _atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2))
     return root
 
 
@@ -3639,6 +3717,11 @@ def load_manual_sections(sections_dir, expected_windows):
 
 def generate_manual_report(transcript, metadata, sections_dir):
     blocks = parse_transcript_blocks(transcript)
+    manifest_path = Path(sections_dir).parent / "manifest.json"
+    if Path(sections_dir).name == "sections" and manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if "blocks_sha256" in manifest and manifest["blocks_sha256"] != digest(blocks):
+            raise ValueError("IDE 章节对应的转写已改变，请重新导出并核对。")
     if not blocks:
         raise RuntimeError("manual merge 需要带 `[HH:MM-HH:MM]` 的 transcript。")
 
@@ -3736,6 +3819,7 @@ def parse_args():
     )
     parser.add_argument("input", nargs="?", help="音频/视频文件路径或 URL；使用 --transcript-input 时可省略")
     parser.add_argument("--self-test", action="store_true", help="运行本地纯函数自检，不调用任何外部 API")
+    parser.add_argument("--no-resume", action="store_true", help="本次不读取或写入自动断点，可能重复计费")
     parser.add_argument(
         "--transcribe-only",
         action="store_true",
@@ -4011,9 +4095,11 @@ def load_transcript_from_file(path):
 
 def attempt_api_visual_brief(*, llm_provider, transcript_blocks, report, report_path,
                              metadata, media_source, output_destination, batch_size,
-                             concurrency, frame_provider=None):
+                             concurrency, frame_provider=None, cache=DISABLED):
     try:
         result = generate_api_visual_brief(
+            cache=cache,
+            provider=llm_provider,
             calibrated_transcript_blocks=transcript_blocks,
             validated_timeline_report=report,
             trusted_metadata=metadata,
@@ -4133,7 +4219,7 @@ def _check_manual_edits(original, transcript, metadata):
         review.append({"stage": "proofread", "reason": "原稿与校对稿窗口缺失、重复或乱序", "action": "停止发布"})
         raise ValueError("事实检查失败，请核对原稿与校对稿的时间窗口。")
     protected = []
-    baseline, _ = review_terms(before, metadata["terminology"], metadata["term_profile"], review=protected)
+    baseline, _ = _review_terms_cached(before, metadata, protected)
     review.extend(protected)
     for block, edited in zip(baseline, after):
         reasons = _edit_risks(block, edited["text"], protected)
@@ -4240,10 +4326,13 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     temp_dir = Path(tempfile.mkdtemp(prefix="mimo_asr_"))
     quality = None
+    cache = DISABLED
 
     try:
         start_time = time.time()
         base_name = output_base_name(args)
+        if not args.no_resume:
+            cache = PipelineCache(output_dir / f"{base_name}_checkpoints")
         duration_seconds = None
         transcript_path = Path(args.transcript_input) if args.transcript_input else None
         asr_checkpoint_path = None
@@ -4258,7 +4347,8 @@ def main():
             asr_provider = create_asr_provider(args)
             audio_path = resolve_input_audio(args, temp_dir)
             duration_seconds = get_audio_duration(audio_path)
-            asr_checkpoint_path = output_dir / f"{base_name}_asr_checkpoint.json"
+            if not args.no_resume:
+                asr_checkpoint_path = output_dir / f"{base_name}_asr_checkpoint.json"
             print("\n=== ASR 转写 ===")
             try:
                 transcript = transcribe_audio(
@@ -4269,6 +4359,7 @@ def main():
                     duration_seconds=duration_seconds,
                     checkpoint_path=asr_checkpoint_path,
                     checkpoint_id=str(args.input),
+                    cache=cache,
                 )
             except Exception as exc:
                 if handle_asr_authentication_error(asr_provider, exc):
@@ -4276,11 +4367,12 @@ def main():
                 raise
             transcript_path = output_dir / f"{base_name}_转写.txt"
             _atomic_write_text(transcript_path, transcript)
-            if asr_checkpoint_path.exists():
+            if asr_checkpoint_path and asr_checkpoint_path.exists():
                 asr_checkpoint_path.unlink()
             print(f"转写文本已保存: {transcript_path}")
 
         metadata = build_metadata(args, base_name, duration_seconds)
+        metadata["_cache"] = cache
         input_is_calibrated = bool(
             args.transcript_input
             and Path(args.transcript_input).stem.endswith(("_校对", "_calibrated"))
@@ -4306,6 +4398,7 @@ def main():
             old_report = load_validated_timeline_report(args.enrich_report, transcript)
             blocks = parse_transcript_blocks(transcript)
             rows, _ = core_table_rows(old_report)
+            metadata["_summary_dir"] = output_dir / f"{base_name}_summary_levels"
             report = global_summary.enrich(old_report, blocks, rows, metadata)
             quality["summary"] = "local" if "> 本地摘编" in report else "validated"
             target = output_dir / f"{base_name}_含全局总结.md"
@@ -4321,8 +4414,7 @@ def main():
             before = parse_transcript_blocks(transcript)
             if not before or len({b["window"] for b in before}) != len(before):
                 raise ValueError("术语预校需要有效且不重复的时间窗口。")
-            reviewed, audit = review_terms(before, metadata["terminology"], args.term_profile,
-                                           review=quality["issues"] if args.terms_only else None)
+            reviewed, audit = _review_terms_cached(before, metadata, quality["issues"] if args.terms_only else [])
             quality["proofreading"] = "terms_only" if args.terms_only else "automatic_comparison"
             if args.terms_only:
                 target = output_dir / f"{base_name}_术语预校.txt"
@@ -4342,6 +4434,7 @@ def main():
         if visual_actions:
             metadata.pop("global_summary_file", None)
             metadata.pop("_quality_issues", None)
+            metadata.pop("_cache", None)
             blocks = parse_transcript_blocks(transcript)
             report = load_validated_timeline_report(args.visual_report_input, transcript)
             if quality is not None and "## 全局深度总结" in report:
@@ -4409,7 +4502,7 @@ def main():
             )
             metadata["transcript_stage"] = "calibrated"
             calibrated_path = output_dir / f"{base_name}_校对.txt"
-            calibrated_path.write_text(transcript, encoding="utf-8")
+            _atomic_write_text(calibrated_path, transcript)
             transcript_path = calibrated_path
             print(f"校对文本已保存: {calibrated_path}")
             print("\n=== 完成 ===")
@@ -4464,7 +4557,7 @@ def main():
                     transcript = calibrated
                     metadata["transcript_stage"] = "calibrated"
                     calibrated_path = output_dir / f"{base_name}_校对.txt"
-                    calibrated_path.write_text(transcript, encoding="utf-8")
+                    _atomic_write_text(calibrated_path, transcript)
                     transcript_path = calibrated_path
                     print(f"校对文本已保存: {calibrated_path}")
             else:
@@ -4483,7 +4576,7 @@ def main():
                     )
                     metadata["transcript_stage"] = "calibrated"
                     calibrated_path = output_dir / f"{base_name}_校对.txt"
-                    calibrated_path.write_text(transcript, encoding="utf-8")
+                    _atomic_write_text(calibrated_path, transcript)
                     transcript_path = calibrated_path
                     print(f"校对文本已保存: {calibrated_path}")
                 report = generate_report(
@@ -4502,17 +4595,24 @@ def main():
         report_path = output_dir / f"{base_name}_{report_suffix}.md"
         if args.report_style == "timeline" and "## 全局深度总结" in report:
             quality["summary"] = "local" if "> 本地摘编" in report else "validated"
+        summary_pending = metadata.pop("_summary_pending", False)
         _atomic_write_text(report_path, report)
         metadata.pop("global_summary_file", None)
         metadata.pop("_quality_issues", None)
+        metadata.pop("_cache", None)
+        quality["checkpoints"] = cache.stats()
         _write_quality(quality_path, quality)
         quality = None
         print(f"报告已保存: {report_path}")
+        if summary_pending:
+            print("=== 中间状态：分层总结待完成，暂不导出视觉任务 ===")
+            return
         pipeline_complete = True
         if args.report_style == "timeline" and visual_llm_provider is not None:
             media_source = visual_media_source(args)
             frame_provider = create_frame_provider(args, temp_dir, media_source)
             visual_result = attempt_api_visual_brief(
+                cache=cache,
                 llm_provider=visual_llm_provider,
                 transcript_blocks=parse_transcript_blocks(transcript),
                 report=report,
@@ -4571,7 +4671,10 @@ def main():
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
         if quality is not None:
+            quality["checkpoints"] = cache.stats()
             _write_quality(quality_path, quality)
+        if cache.root and (cache.hits or cache.writes):
+            print(f"断点 {cache.root}，复用 {dict(cache.hits)}，保存 {dict(cache.writes)}")
 
 
 if __name__ == "__main__":

@@ -297,7 +297,15 @@ python scripts/mimo_podcast_tool.py --transcript-input 访谈_转写.txt --terms
 
 检查 `访谈_术语预校.txt` 和逐窗记录 `访谈_术语修正.json`。词典可选 `--term-profile auto|ai|software|cost|custom|off`。默认按语境启用造价词典。完整校对仍需核实同音词、人名、金额和上下文。详见[术语输入](mimo-token-plan-asr-llm-pipeline/references/proofreading.md)。
 
-时间线报告默认增加 30 秒摘要、最多五个核心观点、论证脉络、数据与案例、质疑和行动建议。每条可跳转到原章节。IDE 模式在章节目录放置 `global_summary.json`。API 模式另调用已选 LLM 综合逐窗表，最多再修复一次，可能增加费用。缺少综合结果时明确标注本地摘编。用 `--global-summary local` 仅摘编，用 `--global-summary off` 关闭。详见[输出格式](mimo-token-plan-asr-llm-pipeline/references/timeline-report-format.md)。
+时间线报告默认增加 30 秒摘要、最多五个核心观点、论证脉络、数据与案例、质疑和行动建议。每条可跳转到原章节。IDE 模式在章节目录放置 `global_summary.json`。缺少综合结果时明确标注本地摘编。用 `--global-summary local` 仅摘编，用 `--global-summary off` 关闭。
+
+## 断点续跑与超长总结
+
+中断后保持标题和输出目录不变，重跑原命令。自动断点保存在 `<base>_checkpoints/`。已完成的 ASR、术语预校、逐窗口校对和章节、分组与最终综合、图文批次和清单可分别复用。输入内容、模型或相关设置变化时会重算受影响部分。源媒体仍需可读取，可能重新下载、分片、提取画面和渲染。损坏的断点保留为 `.bak`。输出末尾显示各阶段复用与保存数量。
+
+断点含明文转写和处理结果，请按原始资料保护。`--no-resume` 仅本次停用自动断点读写，已有文件仍保留，重新调用模型可能计费。IDE 手工输出独立保留，重复导出后按 `manifest.json` 中的 `pending` 和 `review` 补齐，跳过 `validated`。
+
+已验证逐窗表的有效行序列化后超过 64,000 字符时，自动模式按时间分组，保留原始窗口引用。API 每组和最终综合单独计费，每次最多修复一次。IDE 模式先合并章节，再逐层完成 `summary_levels/` 中的提示词并重新合并。详见[分层总结与续跑](mimo-token-plan-asr-llm-pipeline/references/timeline-report-format.md#超长内容与续跑)。
 
 在仓库根目录运行下面的离线示例，为已有的 77 窗访谈另存增强版。原报告和时间线速览表保持不变。
 
@@ -325,7 +333,7 @@ python scripts/mimo_podcast_tool.py --help
 
 `--self-test` 不会调用任何外部 API。
 
-本次运行 `python -m unittest discover -s tests -v`，191 个测试全部通过。
+本次运行 `python -m unittest discover -s tests -v`，206 个测试全部通过。
 
 上次技能评估结果如下。
 

@@ -3,6 +3,7 @@ import re
 
 from visual_brief import ManifestValidationError, validate_visual_brief
 from visual_reader import VisualStageError, render_visual_brief
+from pipeline_cache import DISABLED
 
 
 BATCH_KEYS = {"version", "windows", "records"}
@@ -318,7 +319,8 @@ def visual_duration_seconds(blocks, metadata):
 
 def generate_api_visual_brief(*, calibrated_transcript_blocks, validated_timeline_report,
                               trusted_metadata, media_source, output_destination, complete,
-                              parallel_map, batch_size, concurrency, frame_provider=None):
+                              parallel_map, batch_size, concurrency, frame_provider=None,
+                              cache=DISABLED, provider=None):
     if not calibrated_transcript_blocks:
         raise VisualStageError("visual generation failed: calibrated transcript is empty")
     if not isinstance(batch_size, int) or batch_size < 1:
@@ -333,14 +335,15 @@ def generate_api_visual_brief(*, calibrated_transcript_blocks, validated_timelin
     def generate_batch(item):
         index, blocks = item
         label = f"visual batch {index + 1}/{len(batches)}"
-        raw = complete(
-            [{"role": "system", "content": "Return evidence-grounded JSON only."},
-             {"role": "user", "content": build_visual_batch_prompt(blocks)}],
-            4000,
-            label,
-        )
+        messages = [{"role": "system", "content": "Return evidence-grounded JSON only."},
+                    {"role": "user", "content": build_visual_batch_prompt(blocks)}]
+        slot = cache.slot("visual_batch", [messages, 4000], provider)
+        saved = slot.load(lambda value: _validate_batch(value, blocks))
+        if saved:
+            return saved
+        raw = complete(messages, 4000, label)
         try:
-            return parse_visual_batch(raw, blocks, label)
+            return slot.save(parse_visual_batch(raw, blocks, label))
         except (json.JSONDecodeError, ValueError) as exc:
             repair_label = f"{label} repair"
             repaired_raw = complete(
@@ -350,7 +353,7 @@ def generate_api_visual_brief(*, calibrated_transcript_blocks, validated_timelin
                 repair_label,
             )
             try:
-                return parse_visual_batch(repaired_raw, blocks, repair_label)
+                return slot.save(parse_visual_batch(repaired_raw, blocks, repair_label))
             except (json.JSONDecodeError, ValueError) as repair_exc:
                 raise VisualStageError(
                     f"visual batch validation failed after bounded repair: {repair_exc}"
@@ -371,21 +374,20 @@ def generate_api_visual_brief(*, calibrated_transcript_blocks, validated_timelin
             calibrated_transcript_blocks,
             media_source=media_source,
         )
-        raw_manifest = complete(
-            [{"role": "system", "content": "Return one schema-constrained JSON object only."},
-             {"role": "user", "content": synthesis_prompt}],
-            8000,
-            "visual synthesis",
-        )
+        messages = [{"role": "system", "content": "Return one schema-constrained JSON object only."},
+                    {"role": "user", "content": synthesis_prompt}]
+        slot = cache.slot("visual_manifest", [messages, 8000, validated_timeline_report], provider)
 
-        def parse_manifest(raw, label):
-            value = _json_object(raw, label)
+        def validate_manifest(value):
             _validate_density(value, duration_seconds, calibrated_transcript_blocks)
             validate_visual_brief(calibrated_transcript_blocks, value, media_source)
             return value
 
+        manifest = slot.load(validate_manifest)
         try:
-            manifest = parse_manifest(raw_manifest, "visual synthesis")
+            if manifest is None:
+                raw_manifest = complete(messages, 8000, "visual synthesis")
+                manifest = slot.save(validate_manifest(_json_object(raw_manifest, "visual synthesis")))
         except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             repair_prompt = (
                 f"{synthesis_prompt}\n\nValidation error: {exc}\n"
@@ -398,7 +400,7 @@ def generate_api_visual_brief(*, calibrated_transcript_blocks, validated_timelin
                 "visual synthesis repair",
             )
             try:
-                manifest = parse_manifest(repaired_raw, "visual synthesis repair")
+                manifest = slot.save(validate_manifest(_json_object(repaired_raw, "visual synthesis repair")))
             except (json.JSONDecodeError, KeyError, TypeError, ValueError) as repair_exc:
                 raise VisualStageError(
                     f"visual synthesis validation failed after bounded repair: {repair_exc}"

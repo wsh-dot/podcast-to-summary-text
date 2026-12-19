@@ -1,2 +1,6 @@
 __pycache__/
 *.py[cod]
+*_checkpoints/
+*_asr_checkpoint.json*
+*_summary_levels/
+summary_levels/

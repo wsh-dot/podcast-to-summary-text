@@ -110,7 +110,15 @@ For six or more usable windows, cite at least one window from each third across 
 
 After reviewing all calibrated windows and completed batches, save `global_summary.json` beside the batch files. Do not add a global section inside a batch. Use six arrays named `overview` (one 30-second overview), `insights` (1–5), `argument` (1–6 reasoning steps), `evidence` (0–5 measurements or examples), `questions` (1–3 challenges), and `actions` (1–3 practical tests). Each item contains only `text` (4–200 plain-text characters) and `source_windows` (1–5 distinct non-silent windows with direct topical support). Distinguish reader analysis from speaker claims.
 
-The CLI inserts the overview before the original timeline. Use `--global-summary-file` to specify a different JSON file. Invalid manual input stops publication. Auto mode uses the selected API model on the verified rows with one format repair. If no manual synthesis is available, the API fails or the serialized rows exceed 64,000 characters, the output is labeled as a local digest. Use `--global-summary local` to select that digest or `off` for the previous layout.
+The CLI inserts the overview before the original timeline. Use `--global-summary-file` to specify a different JSON file. Invalid manual input stops publication. Missing manual input or API failure produces a labeled local digest. Use `--global-summary local` for that digest or `off` for the previous layout.
+
+### Hierarchical synthesis and recovery
+
+Auto mode groups adjacent verified rows when their serialized JSON exceeds 64,000 characters. Silent rows are excluded. Groups target 28,000 characters and preserve whole windows. Each produces 1–8 factual points as `{"points":[{"text":"A supported statement","source_windows":["00:00-00:03"]}]}`. Repeat until the input fits, then generate the six final fields. Each level can cite only the original windows supplied by its children. Checks run against the calibrated transcript. Shorten an oversized single row without truncating evidence.
+
+Each API group and the final synthesis use a separate call with at most one repair. Retry the same command to reuse validated groups. Costs depend on groups, levels and retries. The character budget applies to summary data. Visual synthesis still uses the full calibrated transcript.
+
+For long IDE jobs, merge the completed sections first. Follow `summary_levels/level*.prompt.md` inside the sections folder, writing the specified JSON files. Repeat the merge after each level, including the final prompt. Keep the generated filenames because their hashes bind them to the inputs. An existing complete `global_summary.json` takes precedence. Offline `--enrich-report` uses `<base>_summary_levels/` in the output directory. A digest marked as pending is an intermediate result.
 
 ## Content Rules
 

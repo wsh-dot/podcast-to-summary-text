@@ -283,7 +283,15 @@ Pass `--transcript-input episode_校对.txt --original-transcript episode_转写
 
 Run `python scripts/mimo_podcast_tool.py --transcript-input episode_转写.txt --terms-only` inside the skill folder for a local terminology pass and a window-level change log. Use `--term-profile auto|ai|software|cost|custom|off`. Each explicit `alias -> canonical` rule goes on a separate line in the UTF-8 file passed to `--terminology-file`. Plain term lists remain hints. See [proofreading](mimo-token-plan-asr-llm-pipeline/references/proofreading.en.md).
 
-Timeline reports now include a 30-second overview, up to five insights, the argument, evidence, critical questions and suggested actions. Each item links to the supporting windows. IDE agents save `global_summary.json` alongside batch files. API mode uses the selected LLM for one additional synthesis and at most one format repair. If unavailable, the output identifies the local digest. Use `--global-summary local` for the digest or `--global-summary off` for the previous layout.
+Timeline reports include a 30-second overview, up to five insights, the argument, evidence, critical questions and suggested actions. Each item links to the supporting windows. IDE agents save `global_summary.json` alongside batch files. If unavailable, the output identifies the local digest. Use `--global-summary local` for the digest or `--global-summary off` for the previous layout.
+
+## Resuming work and summarizing long recordings
+
+Repeat the same command with the same title and output directory. Validated ASR results, terminology passes, proofread windows, timeline sections, summary groups, final synthesis, visual batches and manifests can be reused independently. Changes to content, model or relevant settings invalidate affected entries. The media must remain accessible. Downloading, chunking, frame extraction and rendering may run again. Corrupt entries are retained as `.bak`. The CLI prints reuse and write counts.
+
+Treat `<base>_checkpoints/` as sensitive plaintext. Use `--no-resume` to disable automatic checkpoint reads and writes for one run. Existing files remain in place and new model calls can incur charges. IDE outputs remain separate. Export again to identify `pending`, `review` and `validated` batches in `manifest.json`.
+
+Above 64,000 characters of serialized usable rows, auto mode summarizes adjacent groups and preserves original citations through each level. API mode calls the selected model per group and for final synthesis, with up to one repair each. In IDE mode, merge sections and complete the prompts in `summary_levels/`, merging again after each level. See [hierarchical synthesis](mimo-token-plan-asr-llm-pipeline/references/timeline-report-format.en.md#hierarchical-synthesis-and-recovery).
 
 To enrich an existing timeline offline, run this example from the repository root. The original report remains intact. See [synthesis format](mimo-token-plan-asr-llm-pipeline/references/timeline-report-format.en.md).
 
@@ -311,7 +319,7 @@ python scripts/mimo_podcast_tool.py --help
 
 The self-test does not call any external API.
 
-All 191 tests passed with `python -m unittest discover -s tests -v`.
+All 206 tests passed with `python -m unittest discover -s tests -v`.
 
 Previous skill evaluation results
 
