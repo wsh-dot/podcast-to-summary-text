@@ -214,6 +214,14 @@ class RepresentativeFrameTests(unittest.TestCase):
             self.assertIn('alt="Launch evidence"', page)
             self.assertIn("Source frame at 00:15", page)
             self.assertTrue((result.assets_dir / "frames" / "001_00-00_00-30.webp").is_file())
+            with self.assertRaisesRegex(reader.VisualStageError, "已保留图文速览"):
+                reader.render_visual_brief(
+                    calibrated_transcript_blocks=TRANSCRIPT_BLOCKS, validated_timeline_report="validated",
+                    trusted_metadata={"title": "Video"}, media_source={"kind": "local-video", "url": None},
+                    manifest=manifest, output_destination=root / "video.html", edition={"version": 1},
+                )
+            self.assertEqual(page, result.html_path.read_text(encoding="utf-8"))
+            self.assertTrue((result.assets_dir / "frames" / "001_00-00_00-30.webp").is_file())
 
 
 if __name__ == "__main__":

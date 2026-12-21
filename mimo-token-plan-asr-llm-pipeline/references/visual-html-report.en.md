@@ -69,14 +69,15 @@ Bilibili visual media must use pinned BBDown 1.6.3 with `--video-only --video-as
 
 ## 5. Reader and offline contract
 
-Both profiles share a three-view reader. Keep reader.css, reader.js and timeline_text.py with the scripts during installation. The renderer inlines styles and scripts.
+Both profiles share one reader. Install the full scripts directory. The renderer inlines reader.css and reader.js.
 
 - Home shows illustrated chapter covers with titles, time ranges, grid/list switching and bookmarks. Keep the overview, core insights and all v2 interpretation groups.
 - Reading uses a chapter rail, body and margin notes on wide screens. Smaller screens use a chapter disclosure and tabs. Each compact chapter preserves its 3–5 sourced cards in order. Titles add meaning and card bodies concatenate to the exact summary. Retain all six diagram types and the text fallback.
 - Explore groups up to five chapter nodes at a time. Connections indicate membership only. Select a node to inspect its summary, sources and full chapter.
 - Use validated Markdown analysis. Show excerpts only on exact matches in the corresponding calibrated window. Keep every declared source window. Convert HH:MM to seconds for supported media links. External media requires an explicit click.
 - Keep bookmarks and notes in browser storage scoped to the report. Offer Markdown export even if persistence is blocked. Never upload notes or request network resources automatically.
-- Ordinary reports retain verified sibling frames with dimensions, lazy decoding, alt text and captions. Compact reports remain single files without frames, serialized manifests or the full transcript.
+- Ordinary reports retain verified sibling frames with dimensions, lazy decoding, alt text and captions. Compact reports remain single files without frames or serialized manifests. The three default views omit the full transcript.
+- For an edited interview, use `--interview-report` and `--interview-visual-manifest` as described in interview.md. The fourth view has its own chapters and embeds highlighted transcript windows linked to the timeline. Its content is separate from the brief's word count. Verify shared search, saved chapters on Home, separate notes per chapter and combined Markdown export.
 - Escape all content. Use only fixed scripts and local system fonts. Keep chapters, anchors and windows readable without scripts. Print all chapters without private notes. Support keyboard navigation, visible focus, reduced motion and 44px controls.
 
 ## 6. Failure matrix

@@ -22,7 +22,7 @@ description: Use when a user needs 播客或长音视频转写、校对、总结
 | 明确“只转写/不要总结” | 仅 `<base>_转写.txt`；只有用户明确要求“只转写/不要总结”才缩减合同 |
 | Markdown 时间线或总结 | 校对稿、已验证 Markdown、HTML |
 | HTML 或图文速览 | 必须先发布 transcript 与已验证 Markdown，再发布 HTML |
-| 明确要求深度访谈精编、对话实录或译编 | 媒体任务先完成原三产物，再用校对稿精编。已有校对稿可单独精编。交付精编 MD、独立 HTML、编校记录 JSON |
+| 明确要求深度访谈精编、对话实录或译编 | 媒体任务先完成原三产物，再用校对稿精编，合并到四视图图文速览。另交付精编 MD、独立 HTML、编校记录 JSON。只有校对稿时可单独精编 |
 
 任何一个产物缺失都不得报整项完成。视觉失败时保留 TXT/Markdown，但状态必须是“HTML 待修复”，继续处理 manifest、媒体或 renderer 问题。
 
@@ -114,7 +114,7 @@ ASR 断点 v2 只恢复输入标识、音频 SHA-256、服务与模型参数、�
 
 ### Manual visual
 
-新生成的 HTML 使用首页章节卡、章节精读和知识探索三个视图。保留完整 scripts 目录，包括 reader.css、reader.js 和 timeline_text.py。精读旁注只显示对应时间窗可核对的摘录，多个来源必须完整保留。时间标签为时:分。收藏与笔记使用浏览器本地存储，笔记可导出为 Markdown。
+默认 HTML 提供首页、章节精读和知识探索。精编交付时用 `--interview-report` 和 `--interview-visual-manifest` 合入深度访谈精编视图，按 `references/interview.md` 验证跨视图搜索、收藏和笔记导出。保留完整 scripts 目录，包括 reader.css、reader.js 和 timeline_text.py。精读旁注只显示同窗可核对摘录，多个来源必须完整保留。时间标签为时:分。
 
 必须先有校对 transcript 和已验证 Markdown。依次运行 export prompts → 保存 JSON-only batch → prepare synthesis → 保存 `manifest.json` → fixed render。禁止接受模型生成的 HTML、CSS、JavaScript、SVG 或资产路径。具体命令、schema、密度与失败合同见 `references/visual-html-report*.md`。
 

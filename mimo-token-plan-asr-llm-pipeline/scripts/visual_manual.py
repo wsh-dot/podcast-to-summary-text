@@ -119,13 +119,20 @@ def prepare_visual_synthesis(*, calibrated_transcript_blocks, validated_timeline
 
 def render_manual_visual_brief(*, calibrated_transcript_blocks, validated_timeline_report,
                                trusted_metadata, media_source, prompt_root,
-                               output_destination, frame_provider=None):
+                               output_destination, frame_provider=None, manifest_path=None,
+                               edition=None):
     _check_workflow(prompt_root, calibrated_transcript_blocks, validated_timeline_report)
-    manifest_path = Path(prompt_root) / "manifest.json"
+    manifest_path = manifest_path or Path(prompt_root) / "manifest.json"
     if not manifest_path.is_file():
         raise VisualStageError(f"manual visual manifest is missing: {manifest_path}")
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+        # The API workflow saves the same manifest inside a checksummed checkpoint.
+        if edition and isinstance(manifest, dict) and set(manifest) == {"key", "checksum", "value"}:
+            if (manifest["key"] != manifest_path.stem or
+                    manifest["checksum"] != digest([manifest["key"], manifest["value"]])):
+                raise VisualStageError("图文清单断点校验失败")
+            manifest = manifest["value"]
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise VisualStageError(f"manual visual manifest is invalid: {exc}") from exc
     validate_visual_brief(calibrated_transcript_blocks, manifest, media_source)
@@ -151,4 +158,5 @@ def render_manual_visual_brief(*, calibrated_transcript_blocks, validated_timeli
         manifest=manifest,
         output_destination=output_destination,
         frame_assets=frame_assets,
+        edition=edition,
     )

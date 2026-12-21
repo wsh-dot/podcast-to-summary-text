@@ -9,6 +9,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Optional
 
+from interview import highlight
+from pipeline_cache import digest
+
 from visual_brief import ManifestValidationError, validate_visual_brief
 from visual_remote import source_time_url
 from timeline_text import core_table_rows, split_report_sections
@@ -224,7 +227,7 @@ def _source_link(url, window, zh):
             f'rel="noopener noreferrer">{label} ↗</a>')
 
 
-def _window_entries(blocks, report, url, zh):
+def _window_entries(blocks, report, url, zh, first_turn=None):
     """Display validated analysis, never the entire calibrated transcript."""
     report = report if isinstance(report, str) else ""
     sections, _ = split_report_sections(report)
@@ -242,11 +245,15 @@ def _window_entries(blocks, report, url, zh):
             label = "校对稿摘录" if zh else "Verified excerpt"
             quote = f'<blockquote><small>{label}</small>{_text(match[1])}</blockquote>'
         paragraphs = "".join(f"<p>{_text(p)}</p>" for p in body.split("\n\n") if p.strip())
+        back = ""
+        if first_turn and w in first_turn:
+            label = "看本段访谈" if zh else "Read this exchange"
+            back = f'<a class="exchange" href="#turn-{first_turn[w]}">{label} →</a>'
         entries[w] = (
             f'<details class="entry" id="time-{_text(w)}" data-window="{_text(w)}">'
             f'<summary><time>{_text(w)}</time><span>{_text(title or claim)}</span></summary>'
             f'<div>{quote}<strong>{_text(claim)}</strong>{paragraphs}'
-            f'{_source_link(url, w, zh)}</div></details>'
+            f'{_source_link(url, w, zh)}{back}</div></details>'
         )
     return entries
 
@@ -292,8 +299,67 @@ def _chapter_body(chapter, zh):
     return f'<div class="summary-card-grid">{content}</div>{figures}{evidence}'
 
 
+def _interview_view(edition, blocks, tr):
+    if not edition:
+        return "", "", "", {}
+    if edition["transcript_digest"] != digest([vars(b) for b in blocks]):
+        raise ValueError("精编稿与图文速览的校对稿不一致")
+    chapters, roles = edition["chapters"], edition["roles"]
+    label = tr("深度访谈精编", "Interview")
+    nav, sections, first_turn = [], [], {}
+    number = 0
+    for i, chapter in enumerate(chapters, 1):
+        name = _text(chapter["title"])
+        parts = chapter["sections"]
+        start = parts[0]["turns"][0]["window"][:5]
+        end = parts[-1]["turns"][-1]["window"][-5:]
+        nav.append(f'<a href="#interview-{i}"><small>{i:02}</small><span>{name}</span></a>')
+        sections.append(
+            f'<section class="talk-chapter" id="interview-{i}" data-index="{i}">'
+            f'<div class="chapter-meta"><span>INTERVIEW {i:02}　 /　<time>{start} – {end}</time></span></div>'
+            f'<h2>{name}</h2>'
+        )
+        if i == 1:
+            note = tr("按主题精编，发言人由文字推断。时间以小时和分钟标注，引用前请核对录音。",
+                      "Edited by topic. Speakers inferred from text. Times are HH:MM. Check audio before quoting.")
+            if edition["translated"]:
+                note = tr("中文译编 · ", "Chinese translation · ") + note
+            if edition["gaps"]:
+                note += " " + _text("、".join(edition["gaps"])) + tr(" 无可用转写。", " unavailable.")
+            sections.append(f'<p class="editor-note">{note}</p>')
+        for j, part in enumerate(parts, 1):
+            sections.append(f'<h3><small>{i}.{j}</small> {_text(part["title"])}</h3>')
+            for turn in part["turns"]:
+                number += 1
+                window = turn["window"]
+                first_turn.setdefault(window, number)
+                speaker = roles.get(turn["speaker"], turn["speaker"])
+                style = "host" if speaker == roles["主持"] else "guest"
+                if speaker in ("编注", "未定"):
+                    style = "editor"
+                source = blocks[turn["id"] - 1]
+                if source.window != window:
+                    raise ValueError("访谈来源时间窗不一致")
+                original = highlight(source.text, turn["spans"])
+                sections.append(
+                    f'<article id="turn-{number}" class="turn {style}" tabindex="-1">'
+                    f'<b>{_text(speaker)}</b><div><p class="speech">{_text(turn["text"])}</p>'
+                    f'<div class="turn-tools"><details><summary>{tr("核对原文","Check source")}</summary>'
+                    f'<p>{original}</p></details>'
+                    f'<a href="#time-{_text(window)}"><time>{_text(window)}</time> {tr("解读","Analysis")} ↗</a>'
+                    f'</div></div></article>'
+                )
+        prev = f'<a href="#interview-{i-1}">← {tr("上一章","Previous")}</a>' if i > 1 else ""
+        nxt = (f'<a href="#interview-{i+1}">{tr("下一章","Next")} →</a>' if i < len(chapters)
+               else f'<a href="#home">{tr("返回首页","Home")} ↑</a>')
+        sections.append(f'<div class="chapter-foot">{prev}{nxt}</div></section>')
+    link = f'<a id="talk-link" href="#interview">{label}</a>'
+    menu = f'<nav class="talk-menu" aria-label="{label}">{"".join(nav)}</nav>'
+    return link, menu, f'<section id="interview" aria-label="{label}">{"".join(sections)}</section>', first_turn
+
+
 def _render_page(blocks, timeline_report, metadata, media_source, manifest,
-                 frames_by_chapter, assets_name):
+                 frames_by_chapter, assets_name, edition):
     scripts = Path(__file__).parent
     css = (scripts / "reader.css").read_text(encoding="utf-8")
     js = (scripts / "reader.js").read_text(encoding="utf-8")
@@ -306,7 +372,10 @@ def _render_page(blocks, timeline_report, metadata, media_source, manifest,
 
     title = _text(metadata.get("title") or tr("图文解读", "Visual brief"))
     url = media_source.get("url")
-    entries = _window_entries(blocks, timeline_report, url, zh)
+    talk_link, talk_menu, interview, first_turn = _interview_view(edition, blocks, tr)
+    entries = _window_entries(blocks, timeline_report, url, zh, first_turn)
+    placeholder = (tr("搜索章节、解读、访谈或笔记…", "Search chapters, analysis, interview or notes…")
+                   if edition else tr("搜索章节、解读或笔记…", "Search chapters, analysis or notes…"))
     one_line = manifest.get("one_line_overview", manifest["overview"])
     overview = manifest["overview"]
     lead = "" if one_line == overview else f'<p{_source_attrs(overview)}>{_claim_text(overview)}</p>'
@@ -367,16 +436,17 @@ def _render_page(blocks, timeline_report, metadata, media_source, manifest,
 <header class="mast"><div>
 <a class="brand" href="#home"><span id="logo"></span>{tr("切片","Slices")}</a>
 <nav><a href="#home">{tr("首页","Home")}</a><a id="reading" href="#read-1">{tr("章节精读","Read")}</a>
-<a class="enhance" href="#atlas">{tr("知识探索","Explore")}</a></nav>
+{talk_link}<a class="enhance" href="#atlas">{tr("知识探索","Explore")}</a></nav>
 <button class="enhance search" aria-label="{tr("搜索","Search")}"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
 {f'<a class="original" href="{_text(url)}" rel="noopener noreferrer" target="_blank">{tr("原片","Source")} ↗</a>' if url else ""}
 </div></header>
 <main id="main" tabindex="-1">
 <section id="home">
 <div class="intro"><div><h1>{title}</h1><p class="one-line-overview"{_source_attrs(one_line)}>{_claim_text(one_line)}</p></div>
-<div class="tools enhance"><button id="all" aria-pressed="true">{tr("全部章节","All")} {len(chapters)}</button>
+<div class="tools enhance"><button id="all" aria-pressed="true">{tr("图文章节" if edition else "全部章节","Brief" if edition else "All")} {len(chapters)}</button>
 <button id="saved">{tr("收藏","Saved")}</button><button id="layout">{tr("列表","List")}</button></div></div>
 <div id="wall" class="count-{min(5,len(chapters))}">{"".join(tiles)}</div>
+<div id="saved-talks" hidden></div>
 <p id="empty" hidden>{tr("还没有收藏，点击卡片右上角的书签即可收藏。","Choose a bookmark on a chapter to save it.")}</p>
 <section id="ideas"><h2>{tr("核心观点","Core insights")}</h2>{lead}<ol class="insight-grid">{insights}</ol></section>
 {_render_interpretation_sections(manifest, language)}
@@ -387,20 +457,20 @@ def _render_page(blocks, timeline_report, metadata, media_source, manifest,
 <div id="topics">{nav}</div></section>
 <section id="reader">
 <aside class="rail"><div id="wire"></div><strong>{title}</strong>
-<h2>{tr("章节目录","Chapter navigation")}</h2><nav>{nav}</nav><a href="#ideas">{tr("核心观点","Core insights")} ↗</a></aside>
+<h2>{tr("章节目录","Chapter navigation")}</h2><nav>{nav}</nav>{talk_menu}<a href="#ideas">{tr("核心观点","Core insights")} ↗</a></aside>
 <div class="center">
-<details class="mobile-chapter-nav"><summary>{tr("章节目录","Chapter navigation")}</summary><nav>{nav}</nav></details>
+<details class="mobile-chapter-nav"><summary>{tr("章节目录","Chapter navigation")}</summary><nav>{nav}</nav>{talk_menu}</details>
 <div class="tabs enhance"><button data-mode="copy">{tr("章节精读","Current chapter")}</button>
 <button data-mode="timeline">{tr("时间段解读","Timeline")}</button><button data-mode="notes">{tr("我的笔记","Notes")}</button>
 <button id="font" aria-label="{tr("调整字号","Text size")}">Aa</button></div>
-<div class="chapter-stack">{"".join(sections)}</div>
+<div class="chapter-stack">{"".join(sections)}{interview}</div>
 </div>
 <aside class="margin enhance"><div class="proof"><strong>{tr("阅读旁注","Sources")}</strong><div id="proof"></div></div>
 <div id="notes"><label for="note">{tr("本章笔记","Chapter notes")}</label>
 <textarea rows="6" id="note" placeholder="{tr("记下你的想法…","Write a note…")}"></textarea>
 <div><small role="status" id="status"></small><button id="export">{tr("导出笔记","Export")}</button></div></div></aside>
 </section></main>
-<dialog id="find"><form method="dialog"><input type="search" placeholder="{tr("搜索章节、解读或时间…","Search topics, text or times…")}" aria-label="{tr("搜索","Search")}"><button aria-label="{tr("关闭","Close")}">×</button></form><div id="hits"></div></dialog>
+<dialog id="find"><form method="dialog"><input type="search" placeholder="{placeholder}" aria-label="{tr("搜索","Search")}"><button aria-label="{tr("关闭","Close")}">×</button></form><div id="hits"></div></dialog>
 <dialog id="refs"><form method="dialog"><strong>{tr("来源时间段","Source windows")}</strong><button aria-label="{tr("关闭","Close")}">×</button></form><div id="sources"></div></dialog>
 <script>{js}</script></body></html>"""
 
@@ -530,7 +600,7 @@ def _publish_compact_html(staged_html, destination, assets_dir, stage_root):
 
 def render_visual_brief(*, calibrated_transcript_blocks, validated_timeline_report,
                         trusted_metadata, media_source, manifest, output_destination,
-                        frame_assets=None):
+                        frame_assets=None, edition=None):
     destination = Path(output_destination)
     assets_dir = destination.with_name(f"{destination.stem}_assets")
     try:
@@ -541,6 +611,14 @@ def render_visual_brief(*, calibrated_transcript_blocks, validated_timeline_repo
         blocks = validate_visual_brief(calibrated_transcript_blocks, manifest, media_source)
         staged_html = stage_root / destination.name
         compact = _is_compact_profile(blocks, trusted_metadata)
+        # An offline interview replay may lack the video used for the first render.
+        # Never replace a frame-bearing reader with a partial or text-only version.
+        if edition and assets_dir.is_dir():
+            existing = {p.name.split("_", 1)[-1] for p in (assets_dir / "frames").glob("*.webp")}
+            incoming = {f["source_window"].replace("-", "_").replace(":", "-") + ".webp"
+                        for f in frame_assets or []}
+            if existing - incoming:
+                raise VisualStageError("未能恢复原有视频帧，已保留图文速览。请指定 --visual-video-input 或另选输出目录。")
         if compact:
             if any(
                 not isinstance(chapter.get("summary_cards"), list)
@@ -562,7 +640,7 @@ def render_visual_brief(*, calibrated_transcript_blocks, validated_timeline_repo
                 raise VisualStageError("compact editorial output rejects frame_priority")
             staged_html.write_text(
                 _render_page(blocks, validated_timeline_report, trusted_metadata,
-                             media_source, manifest, {}, None),
+                             media_source, manifest, {}, None, edition),
                 encoding="utf-8",
             )
             _validate_staged_html(staged_html)
@@ -580,6 +658,7 @@ def render_visual_brief(*, calibrated_transcript_blocks, validated_timeline_repo
                 manifest,
                 frames_by_chapter,
                 assets_dir.name,
+                edition,
             ),
             encoding="utf-8",
         )

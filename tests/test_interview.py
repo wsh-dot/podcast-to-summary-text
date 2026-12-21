@@ -59,6 +59,44 @@ class InterviewTests(unittest.TestCase):
         self.assertIn("小俊", page)
         self.assertFalse(any(x in page for x in ["<script", "https://", "http://"]))
 
+    def test_combined_mode_requires_both_report_and_edits(self):
+        with self.assertRaisesRegex(SystemExit, "--interview-report"):
+            self.call("--interview-visual-manifest", "unknown.json")
+        self.assertFalse(list(self.out.glob("*.html")))
+
+    def test_integrated_reader_escapes_edits_and_rejects_mismatched_transcript(self):
+        self.publish(self.body.replace("# 预算", "# <script>预算</script>"))
+        blocks = tool.parse_transcript_blocks(self.source.read_text(encoding="utf-8"))
+        from visual_reader import _interview_view
+        from visual_brief import TranscriptBlock
+        source = [TranscriptBlock(**b) for b in blocks]
+        edition = self.audit()
+        _, _, page, _ = _interview_view(edition, source, lambda zh, en: zh)
+        self.assertIn("&lt;script&gt;预算&lt;/script&gt;", page)
+        self.assertNotIn("<script>", page)
+        with self.assertRaisesRegex(ValueError, "不一致"):
+            _interview_view(edition, source[:-1], lambda zh, en: zh)
+
+    def test_api_manifest_checkpoint_must_pass_checksum_before_render(self):
+        from visual_manual import render_manual_visual_brief
+        from tests.test_visual_reader import valid_manifest, TRANSCRIPT_BLOCKS
+        manifest = valid_manifest()
+        path = self.out / "abc.json"
+        record = dict(key="abc", value=manifest, checksum=tool.digest(["abc", manifest]))
+        path.write_text(json.dumps(record), encoding="utf-8")
+        options = dict(prompt_root=self.out, manifest_path=path, edition={"version": 1},
+                       calibrated_transcript_blocks=TRANSCRIPT_BLOCKS, validated_timeline_report="",
+                       trusted_metadata={}, media_source={"kind": "audio", "url": None},
+                       output_destination=self.out / "reader.html")
+        with patch("visual_manual.render_visual_brief") as render:
+            render_manual_visual_brief(**options)
+            self.assertEqual(render.call_args.kwargs["manifest"], manifest)
+            record["checksum"] = "bad"
+            path.write_text(json.dumps(record), encoding="utf-8")
+            with self.assertRaisesRegex(tool.VisualStageError, "断点校验失败"):
+                render_manual_visual_brief(**options)
+            render.assert_called_once()
+
     def test_invalid_edits_do_not_overwrite_valid_article(self):
         self.publish(self.body)
         article = next(self.out.glob("*.md"))

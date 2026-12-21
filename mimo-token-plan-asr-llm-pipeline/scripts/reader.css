@@ -40,7 +40,7 @@ time {white-space:nowrap}
 .one-line-overview {text-wrap:balance;margin-top:12px;color:#494d53;font-size:17px}
 .one-line-overview .cite {margin:0 0 0 10px}
 #reader nav small {flex-shrink:0}
-.chapter-section {scroll-margin-top:135px}
+.chapter-section,.talk-chapter {scroll-margin-top:135px}
 #notes label {display:block;font-weight:bold}
 #notes small {overflow-wrap:anywhere}
 .chapter-section [data-source-windows] .cite {font-weight:500}
@@ -128,8 +128,8 @@ body[data-view=reader] .brand,.tabs [aria-pressed=true],body[data-view=reader] .
 .chapter-meta {color:var(--accent);font-size:13px;gap:10px}
 .chapter-meta span {font-weight:600}
 .chapter-section {margin-bottom:48px}
-.chapter-section h2 {font-size:clamp(28px,2.7vw,44px);margin:8px 0 22px}
-.chapter-section h3 {margin:30px 0 12px;font-size:calc(var(--reading) + 4px)}
+.chapter-section h2,.talk-chapter h2 {font-size:clamp(28px,2.7vw,44px);margin:8px 0 22px}
+.chapter-section h3,.talk-chapter h3 {margin:30px 0 12px;font-size:calc(var(--reading) + 4px)}
 .copy,.entry>div {font-size:var(--reading)}
 .copy p,.entry p {line-height:2;white-space:pre-line}
 .cite,.source,#proof a {color:#5044b9;font-size:13px;font-weight:600}
@@ -206,9 +206,39 @@ form button {font-size:26px}
 input[type=search] {height:46px;padding:0 14px;border:1px solid var(--rule);border-radius:10px;background:#f8f8fb}
 input[type=search]:hover {border-color:var(--accent)}
 .result.topic {font-weight:700}
+#hits h3 {font-size:14px;color:var(--accent);padding:18px 0 10px}
+#hits .topic {display:block}
+.snippet {display:block;font-weight:400;color:var(--muted);margin-top:4px;white-space:pre-wrap}
+#saved-talks {margin-top:24px}
+.saved-talk {display:flex;justify-content:space-between;align-items:center;gap:18px;border-top:1px solid var(--rule);padding:10px 0}
+.saved-talk a {font-weight:600}
+/* Both reading views use the same toolbar and notes panel. */
+body[data-view=interview] {--paper:white;--rule:#e4e6ed}
+body[data-view=interview] .mast [aria-current=true] {color:var(--accent)}
+body[data-view=interview] #proof a {display:block;padding:11px 0;font:14px/1.6 var(--font-display)}
+body[data-view=interview] #proof a+a {border-top:1px solid #dedbf5}
+.editor-note {font-size:14px;line-height:1.8;color:var(--muted);border-left:3px solid #bbb4ed;padding-left:14px}
+.talk-chapter h3 {display:flex;align-items:baseline;gap:12px;border-top:1px solid var(--ink);padding-top:20px}
+.talk-chapter h3 small {flex:none;color:var(--accent);font-size:16px}
+.turn {display:grid;grid-template-columns:4.5em minmax(0,1fr);gap:12px;padding:20px 0 8px;font-size:var(--reading);scroll-margin-top:62px}
+.turn+.turn {border-top:1px solid var(--rule)}
+.turn:target {background:#fffae8;box-shadow:12px 0 #fffae8,-12px 0 #fffae8}
+.turn>b {color:var(--accent);line-height:1.9}
+.turn.host>b {color:#985021}
+.turn.editor>b {color:var(--muted)}
+.host .speech {font-weight:600}
+.turn-tools {position:relative;color:var(--muted);font-size:13px}
+.turn-tools>a {position:absolute;right:0;top:0}
+.turn-tools summary {gap:6px}
+.turn-tools summary:before {content:"＋"}
+.turn-tools [open] summary:before {content:"−"}
+.turn-tools details p {padding:16px;background:#f6f7fb;color:#34353d;font-size:15px;border-radius:10px;white-space:pre-line}
+.turn-tools mark {background:#ffe598;color:inherit}
+.exchange {margin-left:14px;color:var(--accent);font-size:14px}
 .warning {text-align:center;background:#fff4d3}
 @media screen {
-  body:not(.ready) .enhance,.ready:not([data-view=home]) #home,.ready:not([data-view=atlas]) #atlas,.ready:not([data-view=reader]) #reader {display:none}
+  body:not(.ready) .enhance,.ready:not([data-view=home]) #home,.ready:not([data-view=atlas]) #atlas,.ready:not([data-view=reader]):not([data-view=interview]) #reader {display:none}
+  .ready[data-view=interview] #reader nav:not(.talk-menu),.ready:not([data-view=interview]) .talk-menu,.ready:not([data-view=interview]) #interview {display:none}
 }
 [hidden] {display:none!important}
 @media(max-width:1100px) {
@@ -324,6 +354,10 @@ input[type=search]:hover {border-color:var(--accent)}
   dialog {padding-inline:16px}
 }
 @media(max-width:570px) {
+  .turn {display:block;padding-top:14px}
+  .turn>b {font-size:14px;display:block;margin-bottom:4px}
+  .mast:has(#talk-link) nav {gap:9px;white-space:nowrap}
+  .mast:has(#talk-link) #logo {display:none}
   .mast .original {display:none}
   .mast>div {width:94%;gap:4px}
   .mast nav {gap:12px}
@@ -331,6 +365,8 @@ input[type=search]:hover {border-color:var(--accent)}
   .tabs {gap:10px}
 }
 @media(max-width:370px) {
+  .mast:has(#talk-link) .brand {display:none}
+  .mast:has(#talk-link) nav {margin:0 auto 0 0}
   #logo {display:none}
   .mast nav {gap:9px}
   .tabs {gap:7px;font-size:13px}
@@ -341,6 +377,9 @@ input[type=search]:hover {border-color:var(--accent)}
   *,*::before,*::after {transition:none!important;scroll-behavior:auto!important}
 }
 @media print {
+  .talk-chapter[hidden] {display:block!important}
+  .talk-chapter {break-before:page}
+  .turn-tools,#saved-talks {display:none!important}
   body {background:white;--paper:white;--ink:black;--top:0}
   .enhance,.skip,.mast,.rail,.mobile-chapter-nav,.mark,.cite,.chapter-foot,.timeline,#notes,.pic,dialog,.enter,#empty {display:none!important}
   #reader,.ready #reader .chapter-stack,.chapter-section[hidden],.tile[hidden],#wall,.copy,.ready [data-mode=timeline] .copy {display:block!important}

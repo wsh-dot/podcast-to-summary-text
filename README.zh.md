@@ -2,7 +2,9 @@
 
 该仓库发布的是 `mimo-token-plan-asr-llm-pipeline` skill。
 
-**[在线阅读姚舜宇访谈精编版](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html)** · [在线浏览图文速览](https://wsh-dot.github.io/podcast-to-summary-text/) · [复现精编示例](#深度访谈精编) · [English](README.en.md)
+**[四视图阅读器 · 直接读姚舜宇访谈](https://wsh-dot.github.io/podcast-to-summary-text/#interview)** · [图文速览首页](https://wsh-dot.github.io/podcast-to-summary-text/) · [独立精编版](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html) · [复现精编示例](#深度访谈精编) · [English](README.en.md)
+
+同一份 HTML 里可以切换**首页、章节精读、深度访谈精编、知识探索**。试读[“千分之一”的提问与澄清](https://wsh-dot.github.io/podcast-to-summary-text/#turn-55)，点击时间段查看解读，再点「看本段访谈」返回。按 `/` 搜索观点、解读、问答和笔记。在首页点「收藏」可查看两套目录里的收藏。笔记按章保存在当前浏览器，可一起导出为 Markdown。
 
 可安装的 skill 目录是：
 
@@ -58,7 +60,7 @@ mimo-token-plan-asr-llm-pipeline/
 
 [查看校对转写稿](examples/yao-shunyu-interview/calibrated-transcript.txt) · [查看逐窗口深度解读](examples/yao-shunyu-interview/window-by-window-analysis.md) · [在线打开 HTML 图文解读](https://wsh-dot.github.io/podcast-to-summary-text/) · [查看仓库中的单文件 HTML](docs/index.html) · [查看原始视频](https://www.bilibili.com/video/BV1YR5E6EE9o)
 
-![姚舜宇访谈图文解读预览](docs/assets/yao-shunyu-interview-preview.webp)
+[![姚舜宇访谈四视图阅读器](docs/assets/yao-four-views.png)](https://wsh-dot.github.io/podcast-to-summary-text/#interview)
 
 处理结果：
 
@@ -68,7 +70,7 @@ mimo-token-plan-asr-llm-pipeline/
 - 完整读取校对稿和逐窗口深度解读后，再压缩为约 5–7 分钟可读的 HTML 全局解读
 - 页面包含 5 个主题、4 条核心洞见和 8 张 renderer-owned CSS/SVG 信息图
 - HTML 完全自包含，不依赖外部脚本或图片资源
-- 图文速览不嵌入完整转写稿，也不截取原视频画面。完整校对稿与深度解读通过仓库文件单独提供
+- 四视图版内嵌精编对话和对应窗口的校对原文，不截取原视频画面。分享前请检查来源文本
 
 ## 深度访谈精编
 
@@ -86,10 +88,12 @@ mimo-token-plan-asr-llm-pipeline/
 
 ### 复现仓库示例
 
-在仓库根目录运行以下命令。它使用已完成的[编辑稿](examples/yao-shunyu-interview/interview-edits.txt)，在 `output/` 重新生成三份文件，全程不调用 ASR 或 LLM API。
+在仓库根目录运行以下命令。它使用已有[编辑稿](examples/yao-shunyu-interview/interview-edits.txt)和图文清单，在 `output/` 生成四视图图文速览和三份精编文件，全程不调用 ASR 或 LLM API。
+
+合并时用 `--interview-report` 指定已验证的逐窗报告，用 `--interview-visual-manifest` 指定本期手工流程的 `manifest.json` 或对应的 `visual_manifest/` API 断点。省略清单只生成三份独立精编文件。没有精编稿的图文速览保留原来的三个视图。
 
 ```bash
-python mimo-token-plan-asr-llm-pipeline/scripts/mimo_podcast_tool.py --interview --transcript-input examples/yao-shunyu-interview/calibrated-transcript.txt --interview-report examples/yao-shunyu-interview/window-by-window-analysis.md --interview-edits examples/yao-shunyu-interview/interview-edits.txt --title "姚舜宇访谈：从理论物理到大模型研究" --host 小俊 --guest 姚舜宇 --output-dir output
+python mimo-token-plan-asr-llm-pipeline/scripts/mimo_podcast_tool.py --interview --transcript-input examples/yao-shunyu-interview/calibrated-transcript.txt --interview-report examples/yao-shunyu-interview/window-by-window-analysis.md --interview-edits examples/yao-shunyu-interview/interview-edits.txt --title "姚舜宇访谈：从理论物理到大模型研究" --host 小俊 --guest 姚舜宇 --interview-visual-manifest examples/yao-shunyu-interview/visual-brief-manifest.v2.json --visual-source-url https://www.bilibili.com/video/BV1YR5E6EE9o --output-dir output
 ```
 
 ### 编辑自己的访谈
@@ -364,7 +368,7 @@ python scripts/mimo_podcast_tool.py --help
 
 `--self-test` 不会调用任何外部 API。
 
-本次运行 `python -m unittest discover -s tests -v`，217 个测试全部通过。
+本次运行 `python -m unittest discover -s tests -v`，221 个测试全部通过。
 
 上次技能评估结果如下。
 

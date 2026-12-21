@@ -8,7 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "mimo-token-plan-asr-llm-pipeline" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from mimo_podcast_tool import load_validated_timeline_report, parse_transcript_blocks
+from interview import compile_edition
+from mimo_podcast_tool import load_validated_timeline_report, parse_transcript_blocks, window_has_usable_speech
 from visual_reader import render_visual_brief
 
 
@@ -204,6 +205,12 @@ def main():
         raise RuntimeError(f"expected 77 transcript windows, got {len(blocks)}")
     report = load_validated_timeline_report(REPORT, transcript)
     manifest = build_manifest(blocks)
+    audit = json.loads((EXAMPLE / "interview-audit.json").read_text(encoding="utf-8"))
+    settings = {key: audit[key] for key in ("title", "roles", "speakers", "translated")}
+    edition = compile_edition((EXAMPLE / "interview-edits.txt").read_text(encoding="utf-8-sig"),
+                              blocks, window_has_usable_speech, settings)
+    if edition != audit:
+        raise RuntimeError("Interview edits no longer match the published audit")
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     render_visual_brief(
         calibrated_transcript_blocks=blocks,
@@ -212,6 +219,7 @@ def main():
         media_source={"kind": "video", "url": SOURCE_URL},
         manifest=manifest,
         output_destination=OUTPUT,
+        edition=edition,
     )
     print(f"wrote {MANIFEST}")
     print(f"rendered {OUTPUT}")

@@ -2,7 +2,9 @@
 
 This repository publishes the `mimo-token-plan-asr-llm-pipeline` skill.
 
-**[Read the Yao Shunyu interview online (Chinese)](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html)** · [Browse the visual brief](https://wsh-dot.github.io/podcast-to-summary-text/) · [Replay the interview edition](#interview-edition) · [中文说明](README.zh.md)
+**[Read the interview in the four-view reader (Chinese)](https://wsh-dot.github.io/podcast-to-summary-text/#interview)** · [Home](https://wsh-dot.github.io/podcast-to-summary-text/) · [Standalone edition](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html) · [Replay the example](#interview-edition) · [中文说明](README.zh.md)
+
+The same HTML contains **Home, Read, Interview and Explore**. See [the “one in a thousand” exchange](https://wsh-dot.github.io/podcast-to-summary-text/#turn-55), then follow the time range to the analysis and back. Press `/` to search the brief, dialogue and personal notes. Home lists bookmarked chapters from both editions. Notes are stored separately per chapter in the current browser and exported together as Markdown.
 
 The installable skill folder is:
 
@@ -58,9 +60,9 @@ Follow the questions and answers in the [online interview edition](https://wsh-d
 
 [Read the calibrated transcript](examples/yao-shunyu-interview/calibrated-transcript.txt) · [Read the window-by-window analysis](examples/yao-shunyu-interview/window-by-window-analysis.md) · [Open the live HTML visual brief](https://wsh-dot.github.io/podcast-to-summary-text/) · [View the self-contained HTML](docs/index.html) · [Watch the source video](https://www.bilibili.com/video/BV1YR5E6EE9o)
 
-![Preview of the Yao Shunyu interview visual brief](docs/assets/yao-shunyu-interview-preview.webp)
+[![The four-view interview reader](docs/assets/yao-four-views.png)](https://wsh-dot.github.io/podcast-to-summary-text/#interview)
 
-The run preserved all 77 calibrated transcript windows across 3 hours 48 minutes. The revised overview contains three distinctive verbatim quotes, 73 concise evidence paraphrases with invisible same-window anchors, and one genuinely empty window—without comma-ended fragments or cross-window evidence. It only then condenses both sources into a 5–7 minute HTML interpretation with five themes, four core insights, and eight renderer-owned CSS/SVG infographics. The HTML does not embed the full transcript or frames from the source video, and it has no external script or image dependencies; the complete transcript and analysis remain available as separate repository artifacts.
+The run preserved all 77 windows across 3 hours 48 minutes. The timeline contains three verbatim quotes, 73 paraphrases linked to evidence in the same window, and one empty window. The 5–7 minute brief covers five themes, four core insights and eight CSS/SVG graphics. The interview view embeds edited dialogue and the corresponding transcript windows. The page works offline without external scripts, images or video frames.
 
 ## Interview edition
 
@@ -78,10 +80,12 @@ The edition draws from all 76 windows with usable speech. The final window, `03:
 
 ### Replay the example
 
-Run this command from the repository root. It reads the [completed edits](examples/yao-shunyu-interview/interview-edits.txt) and regenerates all three files in `output/` without calling an ASR or LLM API.
+Run this command from the repository root. It reads the [completed edits](examples/yao-shunyu-interview/interview-edits.txt) and regenerates the integrated visual brief and the three interview files in `output/` without calling ASR or LLM APIs.
+
+To include the interview in `<base>_图文速览.html`, pass the validated timeline via `--interview-report` and the matching visual manifest via `--interview-visual-manifest`. Use the manual workflow’s `manifest.json` or the corresponding API checkpoint in `visual_manifest/`. Omit the manifest for the standalone outputs only. Briefs without an interview retain three views.
 
 ```bash
-python mimo-token-plan-asr-llm-pipeline/scripts/mimo_podcast_tool.py --interview --transcript-input examples/yao-shunyu-interview/calibrated-transcript.txt --interview-report examples/yao-shunyu-interview/window-by-window-analysis.md --interview-edits examples/yao-shunyu-interview/interview-edits.txt --title "姚舜宇访谈：从理论物理到大模型研究" --host 小俊 --guest 姚舜宇 --output-dir output
+python mimo-token-plan-asr-llm-pipeline/scripts/mimo_podcast_tool.py --interview --transcript-input examples/yao-shunyu-interview/calibrated-transcript.txt --interview-report examples/yao-shunyu-interview/window-by-window-analysis.md --interview-edits examples/yao-shunyu-interview/interview-edits.txt --title "姚舜宇访谈：从理论物理到大模型研究" --host 小俊 --guest 姚舜宇 --interview-visual-manifest examples/yao-shunyu-interview/visual-brief-manifest.v2.json --visual-source-url https://www.bilibili.com/video/BV1YR5E6EE9o --output-dir output
 ```
 
 ### Edit another interview
@@ -350,7 +354,7 @@ python scripts/mimo_podcast_tool.py --help
 
 The self-test does not call any external API.
 
-All 217 tests passed with `python -m unittest discover -s tests -v`.
+All 221 tests passed with `python -m unittest discover -s tests -v`.
 
 Previous skill evaluation results
 

@@ -5,13 +5,21 @@ const all = (selector, root = document) => Array.from(root.querySelectorAll(sele
 const tr = (cn, en) => document.documentElement.lang.startsWith('zh') ? cn : en
 const page = document.body
 const chapters = all('.chapter-section')
+const talks = all('.talk-chapter')
+const library = [...chapters,...talks]
+const talkLabel = tr('深度访谈精编','Interview')
+// Preserve all legacy chapter keys even when the two tables of contents differ.
+const itemKey = i => i<chapters.length ? i : 'interview:'+library[i].dataset.index
+const itemLabel = i => (i<chapters.length ? '' : talkLabel+' · ')+title(i)
+const saved = i => read('saved:'+itemKey(i))
+const noteFor = i => read('note:'+itemKey(i))
 const tiles = all('.tile')
 const windows = new Map(all('.entry').map(el => [el.dataset.window, el]))
-const title = i => $('h2', chapters[i]).textContent
+const title = i => $('h2', library[i]).textContent
 const number = i => String(i+1).padStart(2,'0')
 const key = 'slices-v1:' + page.dataset.report + ':'
 const memory = new Map()
-let current = 0, mode = 'copy', onlySaved = false
+let current = 0, active = 0, mode = 'copy', onlySaved = false
 function read(k) {
     if (memory.has(k)) return memory.get(k)
     try { return localStorage.getItem(key+k) || '' } catch { return '' }
@@ -45,7 +53,7 @@ function pressed(el, value) {
 }
 function bookmark(i) {
     const b = button('mark','',() => {
-        const stored = write('saved:'+i, read('saved:'+i) ? '' : '1')
+        const stored = write('saved:'+itemKey(i), saved(i) ? '' : '1')
         refresh()
         if (!stored) {
             const notice = $('#storage-warning') || tag('p','warning',tr('收藏仅本次有效','Bookmarks are temporary'))
@@ -59,14 +67,25 @@ function bookmark(i) {
     return b
 }
 function refresh() {
+    const shelf = $('#saved-talks')
+    const rows = []
+    if(onlySaved) talks.forEach((talk,k)=>{
+        const i=chapters.length+k
+        if(!saved(i)) return
+        const row=tag('div','saved-talk')
+        row.append(link('#'+talk.id,itemLabel(i)),bookmark(i))
+        rows.push(row)
+    })
+    shelf.replaceChildren(...rows)
+    shelf.hidden=!rows.length
     all('.mark').forEach(b => {
-        const i = Number(b.dataset.mark), yes = !!read('saved:'+i)
+        const i = Number(b.dataset.mark), yes = !!saved(i)
         pressed(b,yes)
         b.title = yes ? tr('取消收藏','Remove bookmark') : tr('收藏本章','Bookmark')
         b.setAttribute('aria-label', b.title+' · '+title(i))
     })
-    tiles.forEach((t,i) => t.hidden = onlySaved && !read('saved:'+i))
-    $('#empty').hidden = tiles.some(t => !t.hidden)
+    tiles.forEach((t,i) => t.hidden = onlySaved && !saved(i))
+    $('#empty').hidden = rows.length>0 || tiles.some(t => !t.hidden)
     $('#wall').classList.toggle('filtered',onlySaved)
     pressed($('#all'),!onlySaved)
     pressed($('#saved'),onlySaved)
@@ -84,6 +103,7 @@ tiles.forEach((t,i) => {
     t.append(bookmark(i))
     $('.chapter-meta',chapters[i]).append(bookmark(i))
 })
+talks.forEach((talk,i)=>$('.chapter-meta',talk).append(bookmark(chapters.length+i)))
 // Highlight one complete clause without changing the underlying text or its order.
 all('.summary-card p').forEach(p=>{
     const text=p.textContent
@@ -125,12 +145,13 @@ all('.summary-card, .plain, .insight-grid li, .interpretation-card, .editorial-v
 const note = $('#note')
 const temporary = tr('仅本次有效，请导出','Temporary · export to keep')
 note.oninput = () => {
-    $('#status').textContent = write('note:'+current,note.value) ? tr('已保存到本机','Saved locally') : temporary
+    $('#status').textContent = write('note:'+itemKey(active),note.value) ? tr('已保存到本机','Saved locally') : temporary
 }
 $('#export').onclick = () => {
-    const body = chapters.map((el,i) => {
-        const text = read('note:'+i)
-        return text ? '## '+title(i)+' · '+$('.id time',tiles[i]).textContent+'\n\n'+text : ''
+    const body = library.map((el,i) => {
+        const text = noteFor(i)
+        const span = tiles[i] ? $('.id time',tiles[i]) : $('.chapter-meta time',el)
+        return text ? '## '+itemLabel(i)+' · '+span.textContent+'\n\n'+text : ''
     }).filter(Boolean).join('\n\n')
     if (!body) { note.focus(); $('#status').textContent=tr('请先写下笔记','Write a note first'); return }
     const blob = new Blob(['# '+document.title+'\n\n'+body],{type:'text/markdown;charset=utf-8'})
@@ -149,7 +170,7 @@ function setMode(next) {
     const box=$('#notes')
     if(mode==='notes') $('.center').append(box)
     else $('.margin').append(box)
-    $('label',box).textContent=tr('本章笔记','Chapter notes')+(mode==='notes'?' · '+title(current):'')
+    $('label',box).textContent=tr('本章笔记','Chapter notes')+(mode==='notes'?' · '+title(active):'')
     $('#reader').dataset.mode=mode
     all('.tabs [data-mode]').forEach(b=>pressed(b,b.dataset.mode===mode))
     if (mode==='notes') note.focus({preventScroll:true})
@@ -160,25 +181,41 @@ function select(i) {
     $('#reading').href='#read-'+(i+1)
     all('#reader nav a, #topics a').forEach(a => a.setAttribute('aria-current',String(a.hash===$('#reading').hash)))
 }
-function renderChapter(i,entry) {
-    select(i)
-    const chapter=chapters[i]
-    chapters.forEach(el => el.hidden=el!==chapter)
+function renderChapter(i,entry,turn,openNote) {
+    active=i
+    const chapter=library[i], isTalk=i>=chapters.length
+    if (isTalk) {
+        $('#talk-link').href='#'+chapter.id
+        all('.talk-menu a').forEach(a=>a.setAttribute('aria-current',String(a.hash==='#'+chapter.id)))
+        $('.proof strong').textContent=tr('本章话题','In this chapter')
+        $('#proof').replaceChildren(...all('h3',chapter).map(h=>link('#'+h.nextElementSibling.id,h.textContent)))
+    } else select(i)
+    $('.tabs [data-mode=copy]').textContent=isTalk ? tr('访谈正文','Dialogue') : tr('章节精读','Current chapter')
+    $('.tabs [data-mode=timeline]').hidden=isTalk
+    library.forEach(el => el.hidden=el!==chapter)
     $('.mobile-chapter-nav').open=false
-    note.value=read('note:'+i)
+    note.value=noteFor(i)
     $('#status').textContent=tr('保存在本机','Stored locally')
     all('.cite.active').forEach(b=>b.classList.remove('active'))
-    const first = $('.evidence a',chapter)
-    sideNote(entry || (first && windows.get(first.hash.slice(6))) || $('.entry',chapter))
-    setMode(entry ? 'timeline' : 'copy')
-    if (entry) {
+    if(!isTalk) {
+        $('.proof strong').textContent=tr('阅读旁注','Sources')
+        const first = $('.evidence a',chapter)
+        sideNote(entry || (first && windows.get(first.hash.slice(6))) || $('.entry',chapter))
+    }
+    setMode(openNote ? 'notes' : entry ? 'timeline' : 'copy')
+    const selected = $('.rail '+(isTalk?'.talk-menu':'nav:not(.talk-menu)')+' a[aria-current=true]')
+    if(selected) $('.rail').scrollTop=Math.max(0,selected.offsetTop-140)
+    if (turn) {
+        const entry=windows.get($('time',turn).textContent)
+        if(entry) $('.exchange',entry).href='#'+turn.id
+        turn.focus({preventScroll:true})
+        turn.scrollIntoView({block:'start'})
+    } else if (entry) {
         entry.open=true
         $('summary',entry).focus({preventScroll:true})
         entry.scrollIntoView({block:'start'})
     } else {
         scrollTo(0,0)
-        const active = $('.rail [aria-current=true]')
-        $('.rail').scrollTop = active.offsetTop > $('.rail').clientHeight-90 ? active.offsetTop-100 : 0
     }
 }
 const palette=['#08685a','#6049b2','#ac481d','#286db3','#805a0d']
@@ -227,15 +264,51 @@ function explore(i) {
     if (restoreFocus) $('.node[aria-pressed=true]').focus({preventScroll:true})
 }
 const search=$('#find input')
+const overview=all('.one-line-overview, #ideas>p, .insight-grid li, .interpretation-card').map((el,i)=>{
+    el.id='insight-'+(i+1)
+    return {href:'#'+el.id,name:$('h3',el)?.textContent || tr('核心观点','Core insights'),
+            body:($('p',el)||el).textContent,preview:true}
+})
+const dialogues=talks.flatMap(talk=>all('h3,.turn',talk).map(el=>{
+    if(el.matches('h3')) return {name:el.textContent,href:'#'+el.nextElementSibling.id,body:''}
+    const time=$('time',el).textContent
+    const speaker=$('b',el).textContent
+    return {name:time+' · '+speaker,href:'#'+el.id,body:$('.speech',el).textContent,preview:true}
+}))
 const index=chapters.flatMap((el,i)=>[
     {name:title(i), href:'#read-'+(i+1), body:$('.copy',el).textContent},
     ...all('.entry',el).map(entry=>({entry,body:entry.textContent}))
 ])
 function hits() {
     const q=search.value.trim().toLowerCase()
-    const results=index.filter(item=>(item.body+' '+(item.name||'')).toLowerCase().includes(q))
-    const nodes=results.map(r=>r.entry ? entryLink(r.entry) : link(r.href,r.name,'result topic'))
+    const nodes=[]
+    const matches=r=>(r.body+' '+(r.name||'')).toLowerCase().includes(q)
+    function group(label,items) {
+        const results=items.filter(matches)
+        if(!results.length) return
+        nodes.push(tag('h3','',label+' · '+results.length))
+        for(const r of results) {
+            if(r.entry){ nodes.push(entryLink(r.entry)); continue }
+            const a=link(r.href,r.name,'result topic')
+            if(r.preview) {
+                const start=Math.max(0,r.body.toLowerCase().indexOf(q)-22)
+                a.append(tag('span','snippet',(start?'…':'')+r.body.slice(start,start+82)+(start+82<r.body.length?'…':'')))
+            }
+            nodes.push(a)
+        }
+    }
+    group(tr('我的笔记','Notes'),library.flatMap((el,i)=>noteFor(i) ? [
+        {name:itemLabel(i),href:'#note-'+el.id,body:noteFor(i),preview:true}
+    ] : []))
+    group(tr('章节精读','Read'),index.filter(r=>!r.entry))
+    group(talkLabel,[
+        ...talks.map((el,k)=>({name:title(chapters.length+k),href:'#'+el.id,body:''})),
+        ...(q ? dialogues : [])
+    ])
+    if(q) group(tr('首页','Home'),overview)
+    group(tr('时间段解读','Timeline'),index.filter(r=>r.entry))
     $('#hits').replaceChildren(...(nodes.length?nodes:[tag('p','',tr('未找到相关内容','No matches'))]))
+    $('#find').scrollTop=0
 }
 $('.search').onclick=()=>{ hits();$('#find').showModal();search.focus();search.select() }
 search.oninput=hits
@@ -251,14 +324,21 @@ document.addEventListener('keydown',e=>{
 function route() {
     const hash=location.hash
     const entry=hash.startsWith('#time-') && windows.get(hash.slice(6))
-    const i=entry ? +entry.closest('.chapter-section').dataset.index-1 : Number(hash.slice(6))-1
-    const view=hash==='#atlas'?'atlas':((hash.startsWith('#read-') || entry) && chapters[i])?'reader':'home'
+    const turn=hash.startsWith('#turn-') && document.getElementById(hash.slice(1))
+    const openNote=hash.startsWith('#note-')
+    const target=hash==='#interview' ? talks[0] : library.find(el=>el.id===hash.slice(openNote?6:1))
+    const item=entry ? entry.closest('.chapter-section') : turn ? turn.closest('.talk-chapter') : target
+    const i=library.indexOf(item)
+    const view=hash==='#atlas'?'atlas':i<0?'home':i<chapters.length?'reader':'interview'
     page.dataset.view=view
-    all('.mast nav a').forEach((a,k)=>a.setAttribute('aria-current',String(view===['home','reader','atlas'][k])))
-    if(view==='reader') renderChapter(i,entry)
+    all('.mast nav a').forEach(a=>{
+        const destination=a.id==='reading'?'reader':a.id==='talk-link'?'interview':a.hash.slice(1)
+        a.setAttribute('aria-current',String(view===destination))
+    })
+    if(i>=0) renderChapter(i,entry,turn,openNote)
     else {
         if(view==='atlas') explore(current)
-        if(hash==='#ideas') $('#ideas').scrollIntoView()
+        if(hash==='#ideas' || overview.some(r=>r.href===hash)) document.getElementById(hash.slice(1)).scrollIntoView()
         else scrollTo(0,0)
     }
 }
@@ -267,6 +347,10 @@ document.addEventListener('click',e=>{
     if(!a || a.hash==='#main' || e.ctrlKey || e.metaKey || e.shiftKey) return
     const dialog=a.closest('dialog')
     if(dialog) dialog.close()
+    if(a.closest('.turn')) {
+        const entry=windows.get(a.hash.slice(6))
+        if(entry) $('.exchange',entry).href='#'+a.closest('.turn').id
+    }
     if(a.hash===location.hash){e.preventDefault();route()}
 })
 window.addEventListener('hashchange',route)

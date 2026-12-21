@@ -1,3 +1,4 @@
+import html
 import json
 import re
 import subprocess
@@ -35,7 +36,9 @@ class PublishedDemoTests(unittest.TestCase):
                  "--interview", "--title", title, "--host", "小俊", "--guest", "姚舜宇",
                  "--transcript-input", str(example / "calibrated-transcript.txt"),
                  "--interview-report", str(example / "window-by-window-analysis.md"),
-                 "--interview-edits", str(example / "interview-edits.txt"), "--output-dir", output],
+                 "--interview-edits", str(example / "interview-edits.txt"),
+                 "--interview-visual-manifest", str(example / "visual-brief-manifest.v2.json"),
+                 "--visual-source-url", "https://www.bilibili.com/video/BV1YR5E6EE9o", "--output-dir", output],
                 check=True, stdout=subprocess.DEVNULL,
             )
             for suffix, filename in [
@@ -46,6 +49,10 @@ class PublishedDemoTests(unittest.TestCase):
                 actual = (Path(output) / f"{title}_{suffix}").read_text(encoding="utf-8")
                 expected = (example / filename).read_text(encoding="utf-8")
                 self.assertTrue(actual == expected, f"Regenerate {filename} from the published edits")
+            combined = (Path(output) / f"{title}_图文速览.html").read_text(encoding="utf-8")
+            online = (ROOT / "docs/index.html").read_text(encoding="utf-8")
+            self.assertTrue(combined.replace(title, "对姚舜宇的4小时访谈") == online,
+                            "Refresh the four-view Pages reader with tools/build_yao_demo_v2.py")
         page = "yao-shunyu-interview.html"
         self.assertTrue(
             (ROOT / "docs" / page).read_text(encoding="utf-8")
@@ -55,8 +62,25 @@ class PublishedDemoTests(unittest.TestCase):
         site = "https://wsh-dot.github.io/podcast-to-summary-text/"
         for filename in ("README.md", "README.zh.md", "README.en.md"):
             readme = (ROOT / filename).read_text(encoding="utf-8")
-            for target in (site, site + page):
+            for target in (site, site + "#interview", site + page):
                 self.assertIn(f"]({target})", readme, filename)
+
+    def test_integrated_interview_keeps_dialogue_and_legacy_storage(self):
+        example = ROOT / "examples" / "yao-shunyu-interview"
+        audit = json.loads((example / "interview-audit.json").read_text(encoding="utf-8"))
+        page = (ROOT / "docs/index.html").read_text(encoding="utf-8")
+        turns = [t for chapter in audit["chapters"] for s in chapter["sections"] for t in s["turns"]]
+        self.assertIn('data-report="ce5fd3affdd613994e4635eb"', page)
+        self.assertIn('id="interview"', page)
+        self.assertEqual(8, page.count('class="talk-chapter"'))
+        self.assertEqual([t["text"] for t in turns],
+                         [html.unescape(s) for s in re.findall(r'<p class="speech">(.*?)</p>', page)])
+        self.assertEqual(76, page.count('class="exchange"'))
+        self.assertEqual(307, page.count('<mark>'))
+        self.assertEqual(1, page.count('id="note"'))
+        self.assertEqual(1, page.count('id="find"'))
+        self.assertEqual([], sorted(set(re.findall(r'href="#([\w:-]+)"', page))
+                                    - set(re.findall(r'id="([\w:-]+)"', page))))
 
     def test_window_analysis_core_table_is_complete_ordered_and_grounded(self):
         example = ROOT / "examples" / "yao-shunyu-interview"

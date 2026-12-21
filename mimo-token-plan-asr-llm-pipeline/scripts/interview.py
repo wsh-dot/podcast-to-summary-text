@@ -226,7 +226,7 @@ def render(data, blocks, reference):
     return "\n\n".join(intro + markdown) + "\n", page
 
 
-def run(args, base, blocks, usable, hints, reference):
+def prepare(args, base, blocks, usable, hints, reference):
     check_windows(blocks)
     if reference:
         check_windows(reference)
@@ -242,14 +242,18 @@ def run(args, base, blocks, usable, hints, reference):
         roles[role] = names[0] if len(names) == 1 else role
     settings = dict(title=args.title or base, roles=roles, speakers=speakers,
                     translated=args.interview_translate)
-    key = digest([1, settings, blocks, reference])
-    header = "INTERVIEW/1 " + key
-    out = Path(args.output_dir)
     if not args.interview_edits:
-        export(out / f"{base}_访谈编辑_{key[:10]}", header, blocks, hints, reference, settings, usable)
+        key = digest([1, settings, blocks, reference])
+        export(Path(args.output_dir) / f"{base}_访谈编辑_{key[:10]}", "INTERVIEW/1 " + key,
+               blocks, hints, reference, settings, usable)
         return
     raw = Path(args.interview_edits).read_text(encoding="utf-8-sig")
-    chapters, reviews = parse_edits(raw, header, blocks, usable, settings)
+    return compile_edition(raw, blocks, usable, settings, reference)
+
+
+def compile_edition(raw, blocks, usable, settings, reference=None):
+    key = digest([1, settings, blocks, reference])
+    chapters, reviews = parse_edits(raw, "INTERVIEW/1 " + key, blocks, usable, settings)
     gaps = [b["window"] for b in blocks if not usable(b["text"])]
     sections = [s for chapter in chapters for s in chapter["sections"]]
     turns = [t for s in sections for t in s["turns"]]
@@ -258,6 +262,10 @@ def run(args, base, blocks, usable, hints, reference):
     data = dict(settings, version=1, source_digest=key, stats=stats, chapters=chapters, gaps=gaps,
                 transcript_digest=digest(blocks),
                 review=reviews, attribution="text_inference", reference_attached=bool(reference))
+    return data
+
+
+def publish(data, blocks, reference, out, base):
     markdown, page = render(data, blocks, reference)
     outputs = {"深度访谈精编.md": markdown, "深度访谈精编.html": page,
                "访谈编校记录.json": json.dumps(data, ensure_ascii=False, indent=2)}
@@ -265,4 +273,5 @@ def run(args, base, blocks, usable, hints, reference):
         path = out / f"{base}_{suffix}"
         atomic_text(path, text)
         print(path)
-    print(f"有效窗口 {stats['speech_windows']}/{len(blocks)}，{len(turns)} 段，需复核 {len(reviews)} 项。")
+    stats = data["stats"]
+    print(f"有效窗口 {stats['speech_windows']}/{len(blocks)}，{stats['turns']} 段，需复核 {len(data['review'])} 项。")

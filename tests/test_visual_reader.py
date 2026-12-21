@@ -315,6 +315,8 @@ class VisualReaderOrchestrationTests(unittest.TestCase):
             self.assertIn('type="search"', html)
             self.assertIn('data-source-windows="00:00-00:30 00:30-01:00"', html)
             self.assertIn('id="reader"', html)
+            self.assertNotIn('id="interview"', html)
+            self.assertNotIn('id="talk-link"', html)
             self.assertIn('id="atlas"', html)
             self.assertIn('id="wall"', html)
             self.assertIn('id="note"', html)

@@ -3967,6 +3967,7 @@ def parse_args():
     parser.add_argument("--enrich-report", help="为已有 Markdown 时间线补充全局总结，另存新文件")
     parser.add_argument("--interview", action="store_true", help="深度访谈精编，导出编辑任务，搭配 --interview-edits 时校验并发布")
     parser.add_argument("--interview-edits", help="当前 Agent 完成的访谈编辑稿路径")
+    parser.add_argument("--interview-visual-manifest", help="同一节目的图文清单或 visual_manifest 断点，与编辑稿、逐窗报告合成四视图 HTML")
     parser.add_argument("--interview-reference", help="可选的独立同窗对照稿，例如已对齐的官方字幕")
     parser.add_argument("--interview-report", help="可选的逐窗口报告，校验后提供章节线索")
     parser.add_argument("--interview-translate", action="store_true", help="将访谈标为中文译编，原文仍保留原语言")
@@ -4193,6 +4194,8 @@ def _write_quality(path, quality):
 def main():
     args = parse_args()
 
+    if args.interview_visual_manifest and not (args.interview and args.interview_report and args.interview_edits):
+        sys.exit("--interview-visual-manifest 需要 --interview、--interview-report 和 --interview-edits")
     if args.interview or args.interview_edits or args.interview_reference or args.interview_report or args.interview_translate:
         if (not args.interview or not args.transcript_input or args.input or args.self_test
                 or args.forget_asr_credentials or args.transcribe_only or args.proofread_only
@@ -4213,9 +4216,27 @@ def main():
             reference = None
             if args.interview_reference:
                 reference = parse_transcript_blocks(load_transcript_from_file(args.interview_reference))
-            interview.run(args, output_base_name(args), blocks, window_has_usable_speech, hints, reference)
+            base, out = output_base_name(args), Path(args.output_dir)
+            edition = interview.prepare(args, base, blocks, window_has_usable_speech, hints, reference)
+            if edition is None:
+                return
+            if args.interview_visual_manifest:
+                path = Path(args.interview_visual_manifest)
+                out.mkdir(parents=True, exist_ok=True)
+                media = visual_media_source(args)
+                with tempfile.TemporaryDirectory() as temp:
+                    # A source link alone must not trigger a download during offline replay.
+                    frames = create_frame_provider(args, Path(temp), media) if args.visual_video_input else None
+                    result = render_manual_visual_brief(
+                        calibrated_transcript_blocks=blocks, validated_timeline_report=report,
+                        trusted_metadata={"title": edition["title"]}, media_source=media,
+                        prompt_root=path.parent, manifest_path=path, frame_provider=frames,
+                        output_destination=out / f"{base}_图文速览.html", edition=edition,
+                    )
+                print(result.html_path)
+            interview.publish(edition, blocks, reference, out, base)
         except (OSError, ValueError, VisualStageError) as exc:
-            sys.exit(f"访谈精编未发布，{exc}")
+            sys.exit(f"访谈精编未发布或交付不完整，{exc}")
         return
 
     if args.self_test:

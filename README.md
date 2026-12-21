@@ -6,17 +6,19 @@
 
 ## 深度访谈精编
 
-**[在线阅读姚舜宇访谈精编版](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html)** · [在线浏览图文速览](https://wsh-dot.github.io/podcast-to-summary-text/)
+**[四视图阅读器 · 直接读姚舜宇访谈](https://wsh-dot.github.io/podcast-to-summary-text/#interview)** · [图文速览首页](https://wsh-dot.github.io/podcast-to-summary-text/) · [独立精编版](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html)
 
-访谈里，姚舜宇先用“千分之一”举例，下一段才解释这个数字只是虚数。精编稿把追问和澄清放进同一节，同时保留各自的原始时间段。全篇共 8 章、25 节、229 段。点击「核对原文」即可查看对应校对稿和高亮片段。
+同一份 HTML 里可以切换**首页、章节精读、深度访谈精编、知识探索**。试读[“千分之一”的提问与澄清](https://wsh-dot.github.io/podcast-to-summary-text/#turn-55)，点击时间段查看解读，再点「看本段访谈」返回。按 `/` 搜索观点、解读、问答和笔记。在首页点「收藏」可查看两套目录里的收藏。笔记按章保存在当前浏览器，可一起导出为 Markdown。
 
-[Markdown 全文](examples/yao-shunyu-interview/interview-edition.md) · [离线阅读器 HTML](examples/yao-shunyu-interview/interview-edition.html) · [编校记录](examples/yao-shunyu-interview/interview-audit.json)
+精编稿把追问和澄清放进同一节，同时保留各自的原始时间段。全篇共 8 章、25 节、229 段。点击「核对原文」即可查看对应校对稿和高亮片段。
+
+[四视图单文件 HTML](docs/index.html) · [Markdown 全文](examples/yao-shunyu-interview/interview-edition.md) · [独立精编 HTML](examples/yao-shunyu-interview/interview-edition.html) · [编校记录](examples/yao-shunyu-interview/interview-audit.json)
 
 > 使用 mimo-token-plan-asr-llm-pipeline 处理这期播客，开启深度访谈精编，保留主持人的追问、嘉宾的例子和限定条件。
 
 此模式按需启用。已有校对稿可以直接精编。示例中的发言人依据上下文推断，正式引用前请核对录音。[复现示例](README.zh.md#深度访谈精编) · [Replay the example](README.en.md#interview-edition)
 
-[![姚舜宇访谈精编阅读器预览](examples/yao-shunyu-interview/interview-preview.png)](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html)
+[![姚舜宇访谈四视图阅读器预览](docs/assets/yao-four-views.png)](https://wsh-dot.github.io/podcast-to-summary-text/#interview)
 
 ## 当前发布
 
@@ -32,7 +34,7 @@
 - 新增全局深度总结和 AI、软件开发、工程造价术语预校。每条总结可跳转到来源章节，原始转写保持不变。
 - 校对时检查事实变化，保护歧义人名，并生成逐窗质量报告。全局总结在写入和读取时都要复验。参见[事实错误回归用例](tests/test_fact_guards.py)。
 - 重跑同一命令可恢复通过校验的转写、术语、逐窗校对、章节、综合与图文任务。超过 64,000 字符的逐窗表支持分层总结，逐层追溯原始时间窗。详见[续跑说明](README.zh.md#断点续跑与超长总结)。
-- 已通过 217 个单元测试和脚本自检。[上次技能评估记录](docs/skill-evaluation.md)包含 skill-judge `117/120（A）` 与 SkillOpt held-out gate `17/17`。
+- 已通过 221 个单元测试和脚本自检。[上次技能评估记录](docs/skill-evaluation.md)包含 skill-judge `117/120（A）` 与 SkillOpt held-out gate `17/17`。
 
 它适合长音频和长视频内容。最终报告会包含：
 
