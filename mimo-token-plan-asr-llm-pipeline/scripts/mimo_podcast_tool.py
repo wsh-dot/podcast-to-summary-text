@@ -42,6 +42,7 @@ try:
     from evidence_checks import contradiction_issues, proofreading_issues
     from pipeline_cache import DISABLED, PipelineCache, atomic_text, digest
     import global_summary
+    import interview
     from timeline_text import core_table_rows, parse_markdown_table_row, split_report_sections
     from term_review import review_terms
     from visual_generation import generate_api_visual_brief
@@ -3964,6 +3965,11 @@ def parse_args():
                         help="全局总结：auto 使用当前路线，local 本地摘编，off 保留旧版布局")
     parser.add_argument("--global-summary-file", help="已按时间窗口标注来源的全局总结 JSON")
     parser.add_argument("--enrich-report", help="为已有 Markdown 时间线补充全局总结，另存新文件")
+    parser.add_argument("--interview", action="store_true", help="深度访谈精编，导出编辑任务，搭配 --interview-edits 时校验并发布")
+    parser.add_argument("--interview-edits", help="当前 Agent 完成的访谈编辑稿路径")
+    parser.add_argument("--interview-reference", help="可选的独立同窗对照稿，例如已对齐的官方字幕")
+    parser.add_argument("--interview-report", help="可选的逐窗口报告，校验后提供章节线索")
+    parser.add_argument("--interview-translate", action="store_true", help="将访谈标为中文译编，原文仍保留原语言")
     return parser.parse_args()
 
 
@@ -4186,6 +4192,31 @@ def _write_quality(path, quality):
 
 def main():
     args = parse_args()
+
+    if args.interview or args.interview_edits or args.interview_reference or args.interview_report or args.interview_translate:
+        if (not args.interview or not args.transcript_input or args.input or args.self_test
+                or args.forget_asr_credentials or args.transcribe_only or args.proofread_only
+                or args.terms_only or args.enrich_report or args.export_ide_prompts or args.manual_sections_dir
+                or args.export_visual_prompts or args.prepare_visual_synthesis or args.manual_visual_dir
+                or args.report_style != "timeline"):
+            sys.exit("请单独使用 --interview --transcript-input 校对稿，使用当前 Agent 编辑，不调用 API。")
+        try:
+            transcript = load_transcript_from_file(args.transcript_input)
+            blocks = parse_transcript_blocks(transcript)
+            if args.original_transcript:
+                _check_manual_edits(load_transcript_from_file(args.original_transcript), transcript,
+                                    dict(build_metadata(args, output_base_name(args), None), _quality_issues=[]))
+            hints = {}
+            if args.interview_report:
+                report = load_validated_timeline_report(args.interview_report, transcript)
+                hints = {row[0]: row[1] for row in core_table_rows(report)[0]}
+            reference = None
+            if args.interview_reference:
+                reference = parse_transcript_blocks(load_transcript_from_file(args.interview_reference))
+            interview.run(args, output_base_name(args), blocks, window_has_usable_speech, hints, reference)
+        except (OSError, ValueError, VisualStageError) as exc:
+            sys.exit(f"访谈精编未发布，{exc}")
+        return
 
     if args.self_test:
         run_self_test()

@@ -1,6 +1,8 @@
 import json
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,6 +22,31 @@ from visual_brief import validate_visual_brief
 
 
 class PublishedDemoTests(unittest.TestCase):
+    def test_interview_edition_replays_from_published_edits(self):
+        example = ROOT / "examples" / "yao-shunyu-interview"
+        audit = json.loads((example / "interview-audit.json").read_text(encoding="utf-8"))
+        title = audit["title"]
+        self.assertEqual(["03:48-03:49"], audit["gaps"])
+        self.assertEqual(76, audit["stats"]["speech_windows"])
+        self.assertEqual(229, audit["stats"]["turns"])
+        with tempfile.TemporaryDirectory() as output:
+            subprocess.run(
+                [sys.executable, "-X", "utf8", str(SCRIPTS / "mimo_podcast_tool.py"),
+                 "--interview", "--title", title, "--host", "小俊", "--guest", "姚舜宇",
+                 "--transcript-input", str(example / "calibrated-transcript.txt"),
+                 "--interview-report", str(example / "window-by-window-analysis.md"),
+                 "--interview-edits", str(example / "interview-edits.txt"), "--output-dir", output],
+                check=True, stdout=subprocess.DEVNULL,
+            )
+            for suffix, filename in [
+                ("深度访谈精编.md", "interview-edition.md"),
+                ("深度访谈精编.html", "interview-edition.html"),
+                ("访谈编校记录.json", "interview-audit.json"),
+            ]:
+                actual = (Path(output) / f"{title}_{suffix}").read_text(encoding="utf-8")
+                expected = (example / filename).read_text(encoding="utf-8")
+                self.assertTrue(actual == expected, f"Regenerate {filename} from the published edits")
+
     def test_window_analysis_core_table_is_complete_ordered_and_grounded(self):
         example = ROOT / "examples" / "yao-shunyu-interview"
         transcript = (example / "calibrated-transcript.txt").read_text(

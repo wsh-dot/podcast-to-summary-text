@@ -2,6 +2,8 @@
 
 该仓库发布的是 `mimo-token-plan-asr-llm-pipeline` skill。
 
+[阅读姚舜宇访谈精编稿](examples/yao-shunyu-interview/interview-edition.md) · [复现精编示例](#深度访谈精编) · [English](README.en.md)
+
 可安装的 skill 目录是：
 
 ```text
@@ -52,7 +54,7 @@ mimo-token-plan-asr-llm-pipeline/
 
 ## 实际效果
 
-该案例来自一次真实运行：使用本仓库 skill 解析姚舜宇的近四小时 Bilibili 访谈。仓库同时保留校对转写稿、逐窗口深度解读和最终 HTML 图文效果。
+姚舜宇的近四小时 Bilibili 访谈提供多种阅读方式。想跟着主持人的追问读下去，可以看[访谈精编稿](examples/yao-shunyu-interview/interview-edition.md)。需要查具体时间或快速了解全局，可以看下面的时间线和图文速览。
 
 [查看校对转写稿](examples/yao-shunyu-interview/calibrated-transcript.txt) · [查看逐窗口深度解读](examples/yao-shunyu-interview/window-by-window-analysis.md) · [在线打开 HTML 图文解读](https://wsh-dot.github.io/podcast-to-summary-text/) · [查看仓库中的单文件 HTML](docs/index.html) · [查看原始视频](https://www.bilibili.com/video/BV1YR5E6EE9o)
 
@@ -66,7 +68,35 @@ mimo-token-plan-asr-llm-pipeline/
 - 完整读取校对稿和逐窗口深度解读后，再压缩为约 5–7 分钟可读的 HTML 全局解读
 - 页面包含 5 个主题、4 条核心洞见和 8 张 renderer-owned CSS/SVG 信息图
 - HTML 完全自包含，不依赖外部脚本或图片资源
-- HTML 页面不嵌入完整转写稿，也不截取原视频画面；完整校对稿与深度解读通过仓库文件单独提供
+- 图文速览不嵌入完整转写稿，也不截取原视频画面。完整校对稿与深度解读通过仓库文件单独提供
+
+## 深度访谈精编
+
+> 用 mimo-token-plan-asr-llm-pipeline 对这期访谈做深度访谈精编。保留问答、分歧、故事和数字的限定条件，按话题分章，方便回查原文。
+
+新媒体任务先完成默认三份产物，再增加以下三份文件。已有可信校对稿时可以单独精编，无需重新转写。
+
+| 产物 | 姚舜宇访谈示例 |
+|---|---|
+| `<base>_深度访谈精编.md` | [直接在 GitHub 阅读](examples/yao-shunyu-interview/interview-edition.md)，共 8 章、25 节、229 段 |
+| `<base>_深度访谈精编.html` | [下载离线阅读器](examples/yao-shunyu-interview/interview-edition.html)，用浏览器打开，点击「核对原文」查看校对稿和 307 处高亮定位 |
+| `<base>_访谈编校记录.json` | [检查每段的来源、发言人和复核项](examples/yao-shunyu-interview/interview-audit.json) |
+
+精编稿选取了全部 76 个有效时间窗中的内容。末窗 `03:48-03:49` 无可用转写。时间按小时和分钟标注，同一时间窗内换话题时，相邻章节的时间范围可能重叠。示例依据文字推断发言人，删减了重复和部分发言，正式引用前请核对录音。精编 HTML 内嵌来源文本，分享私人访谈前请检查其中的原文和对照稿。
+
+### 复现仓库示例
+
+在仓库根目录运行以下命令。它使用已完成的[编辑稿](examples/yao-shunyu-interview/interview-edits.txt)，在 `output/` 重新生成三份文件，全程不调用 ASR 或 LLM API。
+
+```bash
+python mimo-token-plan-asr-llm-pipeline/scripts/mimo_podcast_tool.py --interview --transcript-input examples/yao-shunyu-interview/calibrated-transcript.txt --interview-report examples/yao-shunyu-interview/window-by-window-analysis.md --interview-edits examples/yao-shunyu-interview/interview-edits.txt --title "姚舜宇访谈：从理论物理到大模型研究" --host 小俊 --guest 姚舜宇 --output-dir output
+```
+
+### 编辑自己的访谈
+
+1. 用 `--interview --transcript-input 访谈_校对.txt` 导出编辑任务。已知人物可加 `--host` 和 `--guest`。如有已对齐的独立字幕，可用 `--interview-reference` 提供同窗对照。中文译编加 `--interview-translate`，定位仍使用原语言。
+2. 当前 Agent 阅读所有批次，按[精编规范](mimo-token-plan-asr-llm-pipeline/references/interview.md)写入 `edits.txt`，不确定身份的发言标为“未定”。
+3. 保持参数不变，加 `--interview-edits 编辑目录/edits.txt` 重新运行。脚本检查有效窗口覆盖、发言顺序、原文定位及部分数字冲突。交付前检查编校记录的 `review` 字段。
 
 ## 支持的输入
 
@@ -334,7 +364,7 @@ python scripts/mimo_podcast_tool.py --help
 
 `--self-test` 不会调用任何外部 API。
 
-本次运行 `python -m unittest discover -s tests -v`，206 个测试全部通过。
+本次运行 `python -m unittest discover -s tests -v`，217 个测试全部通过。
 
 上次技能评估结果如下。
 

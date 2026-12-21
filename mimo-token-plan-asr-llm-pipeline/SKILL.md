@@ -1,6 +1,6 @@
 ---
 name: mimo-token-plan-asr-llm-pipeline
-description: Use when a user needs 播客或长音视频转写、校对、总结或图文解读，输入来自本地媒体、Bilibili/B站、小宇宙、YouTube、URL 或已有 `[HH:MM-HH:MM]` transcript；也适用于 ASR、MiMo Token Plan、阿里 Fun-ASR-Flash/DashScope、Qwen、StepFun/StepAudio、腾讯 ASR、FDE、逐窗口 Markdown 时间线或完全离线 HTML 图文速览请求。
+description: Use when a user needs 播客或长音视频转写、校对、总结、深度访谈精编、问答实录、访谈译编或图文解读，输入来自本地媒体、Bilibili/B站、小宇宙、YouTube、URL 或已有 `[HH:MM-HH:MM]` transcript；也适用于 ASR、MiMo Token Plan、阿里 Fun-ASR-Flash/DashScope、Qwen、StepFun/StepAudio、腾讯 ASR、FDE、逐窗口 Markdown 时间线或完全离线 HTML 图文速览请求。
 ---
 
 # 时间线转写、摘要与离线图文速览
@@ -22,6 +22,7 @@ description: Use when a user needs 播客或长音视频转写、校对、总结
 | 明确“只转写/不要总结” | 仅 `<base>_转写.txt`；只有用户明确要求“只转写/不要总结”才缩减合同 |
 | Markdown 时间线或总结 | 校对稿、已验证 Markdown、HTML |
 | HTML 或图文速览 | 必须先发布 transcript 与已验证 Markdown，再发布 HTML |
+| 明确要求深度访谈精编、对话实录或译编 | 媒体任务先完成原三产物，再用校对稿精编。已有校对稿可单独精编。交付精编 MD、独立 HTML、编校记录 JSON |
 
 任何一个产物缺失都不得报整项完成。视觉失败时保留 TXT/Markdown，但状态必须是“HTML 待修复”，继续处理 manifest、媒体或 renderer 问题。
 
@@ -147,6 +148,7 @@ compact `summary_cards` 标题必须提供正文之外的结论增量；绝不�
 
 | 场景 | 必须读取 |
 |---|---|
+| 深度访谈精编、问答实录、译编 | `references/interview.md`，当前 Agent 读完整校对稿并编辑到发布，不止于导出 |
 | MiMo endpoint、payload、401/404/413/429 | `references/api-reference*.md` |
 | StepFun/StepAudio/SSE/Step Plan | `references/stepfun-asr*.md` |
 | provider/model/base URL/凭据缓存 | `references/providers*.md` |

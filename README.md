@@ -1,11 +1,20 @@
-# 播客视频转时间线摘要 Skill
+# 播客与视频转写、时间线解读和深度访谈精编
 
-完整文档：
+[中文说明](README.zh.md) · [English README](README.en.md) · [安装技能](mimo-token-plan-asr-llm-pipeline/)
 
-- [中文说明](README.zh.md)
-- [English README](README.en.md)
+`mimo-token-plan-asr-llm-pipeline` 帮助 Codex、CodeBuddy、Qoder Work 等编程 Agent 处理音视频、网页链接或已有转写稿。默认交付转写文本、逐窗口深度解读和离线图文速览。
 
-这个仓库发布的是 `mimo-token-plan-asr-llm-pipeline` skill，用来让 CodeBuddy、Qoder Work、Codex 等 AI 编程 Agent 把播客、视频、网页链接或已有转写稿，整理成带时间点的深度摘要 Markdown 报告。
+## 深度访谈精编
+
+**[阅读《姚舜宇访谈：从理论物理到大模型研究》](examples/yao-shunyu-interview/interview-edition.md)** · [离线阅读器 HTML](examples/yao-shunyu-interview/interview-edition.html) · [编校记录](examples/yao-shunyu-interview/interview-audit.json)
+
+访谈里，姚舜宇先用“千分之一”举例，下一段才解释这个数字只是虚数。精编稿把追问和澄清放进同一节，同时保留各自的原始时间段。全篇共 8 章、25 节、229 段。下载 HTML 后在浏览器中打开，点击「核对原文」即可查看对应校对稿和高亮片段。
+
+> 使用 mimo-token-plan-asr-llm-pipeline 处理这期播客，开启深度访谈精编，保留主持人的追问、嘉宾的例子和限定条件。
+
+此模式按需启用。已有校对稿可以直接精编。示例中的发言人依据上下文推断，正式引用前请核对录音。[复现示例](README.zh.md#深度访谈精编) · [Replay the example](README.en.md#interview-edition)
+
+[![姚舜宇访谈精编阅读器预览](examples/yao-shunyu-interview/interview-preview.png)](examples/yao-shunyu-interview/interview-edition.md)
 
 ## 当前发布
 
@@ -21,7 +30,7 @@
 - 新增全局深度总结和 AI、软件开发、工程造价术语预校。每条总结可跳转到来源章节，原始转写保持不变。
 - 校对时检查事实变化，保护歧义人名，并生成逐窗质量报告。全局总结在写入和读取时都要复验。参见[事实错误回归用例](tests/test_fact_guards.py)。
 - 重跑同一命令可恢复通过校验的转写、术语、逐窗校对、章节、综合与图文任务。超过 64,000 字符的逐窗表支持分层总结，逐层追溯原始时间窗。详见[续跑说明](README.zh.md#断点续跑与超长总结)。
-- 已通过 206 个单元测试和脚本自检。[上次技能评估记录](docs/skill-evaluation.md)包含 skill-judge `117/120（A）` 与 SkillOpt held-out gate `17/17`。
+- 已通过 217 个单元测试和脚本自检。[上次技能评估记录](docs/skill-evaluation.md)包含 skill-judge `117/120（A）` 与 SkillOpt held-out gate `17/17`。
 
 它适合长音频和长视频内容。最终报告会包含：
 
@@ -36,7 +45,7 @@
 
 ## 实际效果
 
-下面是使用本仓库 skill 解析姚舜宇近四小时访谈的完整真实产物。HTML 图文解读是最终的可视化效果，校对转写稿和逐窗口深度解读也一并保留：
+同一期访谈还可以按时间段查证细节，或用图文速览快速了解全局。
 
 [校对转写稿](examples/yao-shunyu-interview/calibrated-transcript.txt) · [逐窗口深度解读](examples/yao-shunyu-interview/window-by-window-analysis.md) · [在线 HTML 图文解读](https://wsh-dot.github.io/podcast-to-summary-text/) · [仓库内 HTML](docs/index.html) · [原始 Bilibili 视频](https://www.bilibili.com/video/BV1YR5E6EE9o)
 
