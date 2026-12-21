@@ -46,6 +46,17 @@ class PublishedDemoTests(unittest.TestCase):
                 actual = (Path(output) / f"{title}_{suffix}").read_text(encoding="utf-8")
                 expected = (example / filename).read_text(encoding="utf-8")
                 self.assertTrue(actual == expected, f"Regenerate {filename} from the published edits")
+        page = "yao-shunyu-interview.html"
+        self.assertTrue(
+            (ROOT / "docs" / page).read_text(encoding="utf-8")
+            == (example / "interview-edition.html").read_text(encoding="utf-8"),
+            "Refresh the Pages interview from the offline edition",
+        )
+        site = "https://wsh-dot.github.io/podcast-to-summary-text/"
+        for filename in ("README.md", "README.zh.md", "README.en.md"):
+            readme = (ROOT / filename).read_text(encoding="utf-8")
+            for target in (site, site + page):
+                self.assertIn(f"]({target})", readme, filename)
 
     def test_window_analysis_core_table_is_complete_ordered_and_grounded(self):
         example = ROOT / "examples" / "yao-shunyu-interview"

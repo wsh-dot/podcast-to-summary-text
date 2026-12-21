@@ -6,15 +6,17 @@
 
 ## 深度访谈精编
 
-**[阅读《姚舜宇访谈：从理论物理到大模型研究》](examples/yao-shunyu-interview/interview-edition.md)** · [离线阅读器 HTML](examples/yao-shunyu-interview/interview-edition.html) · [编校记录](examples/yao-shunyu-interview/interview-audit.json)
+**[在线阅读姚舜宇访谈精编版](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html)** · [在线浏览图文速览](https://wsh-dot.github.io/podcast-to-summary-text/)
 
-访谈里，姚舜宇先用“千分之一”举例，下一段才解释这个数字只是虚数。精编稿把追问和澄清放进同一节，同时保留各自的原始时间段。全篇共 8 章、25 节、229 段。下载 HTML 后在浏览器中打开，点击「核对原文」即可查看对应校对稿和高亮片段。
+访谈里，姚舜宇先用“千分之一”举例，下一段才解释这个数字只是虚数。精编稿把追问和澄清放进同一节，同时保留各自的原始时间段。全篇共 8 章、25 节、229 段。点击「核对原文」即可查看对应校对稿和高亮片段。
+
+[Markdown 全文](examples/yao-shunyu-interview/interview-edition.md) · [离线阅读器 HTML](examples/yao-shunyu-interview/interview-edition.html) · [编校记录](examples/yao-shunyu-interview/interview-audit.json)
 
 > 使用 mimo-token-plan-asr-llm-pipeline 处理这期播客，开启深度访谈精编，保留主持人的追问、嘉宾的例子和限定条件。
 
 此模式按需启用。已有校对稿可以直接精编。示例中的发言人依据上下文推断，正式引用前请核对录音。[复现示例](README.zh.md#深度访谈精编) · [Replay the example](README.en.md#interview-edition)
 
-[![姚舜宇访谈精编阅读器预览](examples/yao-shunyu-interview/interview-preview.png)](examples/yao-shunyu-interview/interview-edition.md)
+[![姚舜宇访谈精编阅读器预览](examples/yao-shunyu-interview/interview-preview.png)](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html)
 
 ## 当前发布
 

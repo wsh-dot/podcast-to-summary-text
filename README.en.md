@@ -2,7 +2,7 @@
 
 This repository publishes the `mimo-token-plan-asr-llm-pipeline` skill.
 
-[Read the Yao Shunyu interview in Chinese](examples/yao-shunyu-interview/interview-edition.md) · [Replay the interview edition](#interview-edition) · [中文说明](README.zh.md)
+**[Read the Yao Shunyu interview online (Chinese)](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html)** · [Browse the visual brief](https://wsh-dot.github.io/podcast-to-summary-text/) · [Replay the interview edition](#interview-edition) · [中文说明](README.zh.md)
 
 The installable skill folder is:
 
@@ -54,7 +54,7 @@ The default report style is a strict timeline report:
 
 ## Live Demo
 
-Follow the questions and answers in the [edited interview with Yao Shunyu](examples/yao-shunyu-interview/interview-edition.md), or use the timeline and visual brief below to look up details and explore the main ideas from the same recording.
+Follow the questions and answers in the [online interview edition](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html), or use the timeline and visual brief below to look up details and explore the main ideas from the same recording.
 
 [Read the calibrated transcript](examples/yao-shunyu-interview/calibrated-transcript.txt) · [Read the window-by-window analysis](examples/yao-shunyu-interview/window-by-window-analysis.md) · [Open the live HTML visual brief](https://wsh-dot.github.io/podcast-to-summary-text/) · [View the self-contained HTML](docs/index.html) · [Watch the source video](https://www.bilibili.com/video/BV1YR5E6EE9o)
 
@@ -71,7 +71,7 @@ For new media, this optional mode adds three files after the default outputs. Wi
 | Output | Yao Shunyu example in Chinese |
 |---|---|
 | `<base>_深度访谈精编.md` | [Read on GitHub](examples/yao-shunyu-interview/interview-edition.md) across 8 chapters, 25 sections and 229 turns. |
-| `<base>_深度访谈精编.html` | [Download the offline reader](examples/yao-shunyu-interview/interview-edition.html), open it locally and expand **核对原文** to see the source windows with 307 highlighted passages. |
+| `<base>_深度访谈精编.html` | [Read online](https://wsh-dot.github.io/podcast-to-summary-text/yao-shunyu-interview.html) or [download the offline reader](examples/yao-shunyu-interview/interview-edition.html). Expand **核对原文** to see the source windows with 307 highlighted passages. |
 | `<base>_访谈编校记录.json` | [Inspect speakers, source spans and review flags](examples/yao-shunyu-interview/interview-audit.json). |
 
 The edition draws from all 76 windows with usable speech. The final window, `03:48-03:49`, has no transcript. Times are approximate hour-and-minute ranges. Adjacent chapters can overlap when the topic changes within a window. The editor inferred speakers from the text and condensed the dialogue. Check the recording before quoting anyone. The interview HTML embeds source text, including any reference transcript, so review it before sharing private material.
