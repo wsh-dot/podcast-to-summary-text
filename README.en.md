@@ -6,6 +6,12 @@ This repository publishes the `mimo-token-plan-asr-llm-pipeline` skill.
 
 The same HTML contains **Home, Read, Interview and Explore**. See [the “one in a thousand” exchange](https://wsh-dot.github.io/podcast-to-summary-text/#turn-55), then follow the time range to the analysis and back. Press `/` to search the brief, dialogue and personal notes. Home lists bookmarked chapters from both editions. Notes are stored separately per chapter in the current browser and exported together as Markdown.
 
+**Sync and backup** · Open the cloud button in the [reader](https://wsh-dot.github.io/podcast-to-summary-text/#interview). Download the [HTML](docs/index.html) for offline reading. Guests can export and restore JSON without signing in. Backups contain plain-text bookmarks, notes and unresolved versions for this report. Keep them private.
+
+1. Register a separate reader account and confirm your email. The project's [default mail service](https://supabase.com/docs/guides/auth/auth-smtp) only sends to team addresses. For other addresses, the owner can create a user under Authentication → Users or configure SMTP.
+2. Sign in on each device for this report. Select the merge checkbox to include existing guest data. Signed-in edits queue locally, sync after a short pause and retry on reconnection. The foreground reader checks every 30 seconds. Review note conflicts before selecting or combining versions.
+3. Only bookmarks, notes, IDs and revisions are synced to Supabase. Signing out leaves the account cache on the device. Use a trusted browser. For a separate deployment, apply [the SQL schema](mimo-token-plan-asr-llm-pipeline/references/reader-sync.sql) to a fresh project and set both `SLICES_SUPABASE_URL` and `SLICES_SUPABASE_PUBLISHABLE_KEY` before rendering.
+
 The installable skill folder is:
 
 ```text
@@ -354,7 +360,7 @@ python scripts/mimo_podcast_tool.py --help
 
 The self-test does not call any external API.
 
-All 221 tests passed with `python -m unittest discover -s tests -v`.
+All 223 tests passed with `python -m unittest discover -s tests -v`.
 
 Previous skill evaluation results
 

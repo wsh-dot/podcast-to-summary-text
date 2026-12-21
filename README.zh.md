@@ -6,6 +6,10 @@
 
 同一份 HTML 里可以切换**首页、章节精读、深度访谈精编、知识探索**。试读[“千分之一”的提问与澄清](https://wsh-dot.github.io/podcast-to-summary-text/#turn-55)，点击时间段查看解读，再点「看本段访谈」返回。按 `/` 搜索观点、解读、问答和笔记。在首页点「收藏」可查看两套目录里的收藏。笔记按章保存在当前浏览器，可一起导出为 Markdown。
 
+**[跨设备同步与离线备份](https://wsh-dot.github.io/podcast-to-summary-text/#interview)** · 点击右上角云朵图标。未登录也能离线阅读和导出、恢复 JSON。首次登录勾选「合并并上传当前本机收藏和笔记」，即可带入旧数据。在另一台设备打开同一篇，登录同一阅读账号。修改先保存到本机，联网后自动同步，前台约每 30 秒拉取更新。遇到冲突可以保留其中一版或合并。
+
+阅读账号使用独立密码。[Supabase 默认邮件](https://supabase.com/docs/guides/auth/auth-smtp)只发给项目团队成员，其他邮箱可由管理员开通或配置 SMTP。云端保存收藏、笔记和必要的编号与版本。JSON 含明文笔记，请妥善保管。退出后该账号的离线副本仍在设备上。[使用与自建说明](mimo-token-plan-asr-llm-pipeline/references/reader-sync.md)
+
 可安装的 skill 目录是：
 
 ```text
@@ -368,7 +372,7 @@ python scripts/mimo_podcast_tool.py --help
 
 `--self-test` 不会调用任何外部 API。
 
-本次运行 `python -m unittest discover -s tests -v`，221 个测试全部通过。
+本次运行 `python -m unittest discover -s tests -v`，223 个测试全部通过。
 
 上次技能评估结果如下。
 

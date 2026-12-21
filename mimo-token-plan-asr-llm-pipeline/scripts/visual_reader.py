@@ -363,6 +363,9 @@ def _render_page(blocks, timeline_report, metadata, media_source, manifest,
     scripts = Path(__file__).parent
     css = (scripts / "reader.css").read_text(encoding="utf-8")
     js = (scripts / "reader.js").read_text(encoding="utf-8")
+    sync = (scripts / "reader_sync.js").read_text(encoding="utf-8")
+    js = js.replace("/* reader_sync */", sync)
+    project, publishable = _sync_config()
     default_language = "zh-CN" if re.search(r"[\u4e00-\u9fff]", manifest["overview"]["text"]) else "en"
     language = metadata.get("language") or default_language
     zh = language.lower().startswith("zh")
@@ -428,7 +431,7 @@ def _render_page(blocks, timeline_report, metadata, media_source, manifest,
 <html lang="{_text(language)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src {project}; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>{title}</title><style>{css}</style></head>
 <body class="{profile}" data-report="{identity.hexdigest()[:24]}">
 <a href="#main" class="skip">{tr("跳至正文","Skip to content")}</a>
@@ -438,6 +441,8 @@ def _render_page(blocks, timeline_report, metadata, media_source, manifest,
 <nav><a href="#home">{tr("首页","Home")}</a><a id="reading" href="#read-1">{tr("章节精读","Read")}</a>
 {talk_link}<a class="enhance" href="#atlas">{tr("知识探索","Explore")}</a></nav>
 <button class="enhance search" aria-label="{tr("搜索","Search")}"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
+<button class="enhance" id="sync-open" aria-label="{tr("同步与备份","Sync and backup")}" aria-haspopup="dialog">
+<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13 1 4.5 4.5 0 0 1 0 9M12 21V11m-4 4 4-4 4 4"/></svg><span>{tr("同步","Sync")}</span></button>
 {f'<a class="original" href="{_text(url)}" rel="noopener noreferrer" target="_blank">{tr("原片","Source")} ↗</a>' if url else ""}
 </div></header>
 <main id="main" tabindex="-1">
@@ -467,12 +472,45 @@ def _render_page(blocks, timeline_report, metadata, media_source, manifest,
 </div>
 <aside class="margin enhance"><div class="proof"><strong>{tr("阅读旁注","Sources")}</strong><div id="proof"></div></div>
 <div id="notes"><label for="note">{tr("本章笔记","Chapter notes")}</label>
-<textarea rows="6" id="note" placeholder="{tr("记下你的想法…","Write a note…")}"></textarea>
+<textarea rows="6" id="note" maxlength="100000" placeholder="{tr("记下你的想法…","Write a note…")}"></textarea>
 <div><small role="status" id="status"></small><button id="export">{tr("导出笔记","Export")}</button></div></div></aside>
 </section></main>
 <dialog id="find"><form method="dialog"><input type="search" placeholder="{placeholder}" aria-label="{tr("搜索","Search")}"><button aria-label="{tr("关闭","Close")}">×</button></form><div id="hits"></div></dialog>
 <dialog id="refs"><form method="dialog"><strong>{tr("来源时间段","Source windows")}</strong><button aria-label="{tr("关闭","Close")}">×</button></form><div id="sources"></div></dialog>
+<dialog id="sync" aria-labelledby="sync-title" data-project="{project}" data-publishable="{publishable}">
+<header><h2 id="sync-title">{tr("同步与备份","Sync and backup")}</h2><button id="sync-close" aria-label="{tr("关闭","Close")}">×</button></header>
+<p id="sync-state" role="status"></p><p id="sync-detail"></p>
+<form id="sync-login">
+<p>{tr("登录后仅同步本篇的收藏、笔记和定位编号。无需登录即可离线阅读和备份。","Sign in to sync bookmarks, notes and identifiers for this report. Offline reading and backups require no account.")}</p>
+<label>{tr("阅读器邮箱","Reader email")}<input id="sync-email" type="email" autocomplete="username" required></label>
+<label>{tr("阅读器密码","Reader password")}<input id="sync-password" type="password" autocomplete="current-password" required minlength="6"></label>
+<label id="merge-label"><input type="checkbox" id="merge-guest"> {tr("合并并上传当前本机收藏和笔记","Merge and upload local bookmarks and notes")}</label>
+<div class="sync-actions"><button class="primary" type="submit">{tr("登录并同步","Sign in and sync")}</button>
+<button id="sync-register" type="button">{tr("注册阅读账号","Sign up")}</button></div>
+<small>{tr("请为阅读器设置独立密码。默认邮件仅发给 Supabase 项目成员，其他邮箱请联系管理员开通。","Use a separate reader password. Default email delivery is limited to Supabase team members. Contact the owner for access.")}</small>
+<small>{tr("同步服务","Sync host")} · {project[8:]}</small>
+</form>
+<section id="sync-account" hidden><label><input type="checkbox" id="sync-auto"> {tr("自动同步","Automatic sync")}</label>
+<div class="sync-actions"><button id="sync-now" class="primary">{tr("立即同步","Sync now")}</button><button id="sync-out">{tr("退出登录","Sign out")}</button></div></section>
+<section id="sync-conflicts"></section>
+<section><h3>{tr("本篇备份","Report backup")}</h3>
+<p>{tr("JSON 文件包含明文笔记和收藏。恢复时合并收藏，保留不同版本的笔记。","JSON includes plain-text notes and bookmarks. Restore merges bookmarks and retains differing notes.")}</p>
+<div class="sync-actions"><button id="sync-export">{tr("导出 JSON","Export JSON")}</button><button id="sync-import">{tr("恢复 JSON","Restore JSON")}</button></div>
+<input id="sync-file" type="file" accept=".json,application/json" hidden><p id="sync-message" role="status"></p></section>
+</dialog>
 <script>{js}</script></body></html>"""
+
+
+def _sync_config():
+    project = os.environ.get("SLICES_SUPABASE_URL")
+    public_key = os.environ.get("SLICES_SUPABASE_PUBLISHABLE_KEY")
+    if project is None and public_key is None:
+        return ("https://vulkokptrcqdwmnfxgut.supabase.co",
+                "sb_publishable_kRyeh38vDC1VEJcjYC-6DQ_IQL0XYaN")
+    if not (re.fullmatch(r"https://[a-z0-9]{20}\.supabase\.co", project or "")
+            and re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{20,100}", public_key or "")):
+        raise VisualStageError("Supply a Supabase project URL and its publishable key together")
+    return project, public_key
 
 
 def _validate_staged_html(path, assets_name=None):

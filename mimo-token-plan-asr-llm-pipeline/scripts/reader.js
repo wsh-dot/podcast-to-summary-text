@@ -18,20 +18,9 @@ const windows = new Map(all('.entry').map(el => [el.dataset.window, el]))
 const title = i => $('h2', library[i]).textContent
 const number = i => String(i+1).padStart(2,'0')
 const key = 'slices-v1:' + page.dataset.report + ':'
-const memory = new Map()
 let current = 0, active = 0, mode = 'copy', onlySaved = false
-function read(k) {
-    if (memory.has(k)) return memory.get(k)
-    try { return localStorage.getItem(key+k) || '' } catch { return '' }
-}
-function write(k,v) {
-    memory.set(k,v)
-    try {
-        if (v) localStorage.setItem(key+k,v)
-        else localStorage.removeItem(key+k)
-        return true
-    } catch { return false }
-}
+/* reader_sync */
+const {read,write,startSync}=readerStore()
 function tag(type, cls, text) {
     const el = document.createElement(type)
     el.className = cls
@@ -357,6 +346,7 @@ window.addEventListener('hashchange',route)
 refresh()
 page.classList.add('ready')
 route()
+startSync()
 
 // Fixed geometric illustrations. Only numeric palette indices and internal SVG IDs enter the markup.
 function art(i, id){

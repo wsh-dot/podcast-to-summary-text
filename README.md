@@ -10,6 +10,10 @@
 
 同一份 HTML 里可以切换**首页、章节精读、深度访谈精编、知识探索**。试读[“千分之一”的提问与澄清](https://wsh-dot.github.io/podcast-to-summary-text/#turn-55)，点击时间段查看解读，再点「看本段访谈」返回。按 `/` 搜索观点、解读、问答和笔记。在首页点「收藏」可查看两套目录里的收藏。笔记按章保存在当前浏览器，可一起导出为 Markdown。
 
+**[跨设备同步与离线备份](https://wsh-dot.github.io/podcast-to-summary-text/#interview)** · 点击右上角云朵图标。未登录也能离线阅读和导出、恢复 JSON。首次登录勾选「合并并上传当前本机收藏和笔记」，即可带入旧数据。在另一台设备打开同一篇，登录同一阅读账号。修改先保存到本机，联网后自动同步，前台约每 30 秒拉取更新。遇到冲突可以保留其中一版或合并。
+
+阅读账号使用独立密码。[Supabase 默认邮件](https://supabase.com/docs/guides/auth/auth-smtp)只发给项目团队成员，其他邮箱可由管理员开通或配置 SMTP。云端保存收藏、笔记和必要的编号与版本。JSON 含明文笔记，请妥善保管。退出后该账号的离线副本仍在设备上。[使用与自建说明](mimo-token-plan-asr-llm-pipeline/references/reader-sync.md)
+
 精编稿把追问和澄清放进同一节，同时保留各自的原始时间段。全篇共 8 章、25 节、229 段。点击「核对原文」即可查看对应校对稿和高亮片段。
 
 [四视图单文件 HTML](docs/index.html) · [Markdown 全文](examples/yao-shunyu-interview/interview-edition.md) · [独立精编 HTML](examples/yao-shunyu-interview/interview-edition.html) · [编校记录](examples/yao-shunyu-interview/interview-audit.json)
@@ -34,7 +38,7 @@
 - 新增全局深度总结和 AI、软件开发、工程造价术语预校。每条总结可跳转到来源章节，原始转写保持不变。
 - 校对时检查事实变化，保护歧义人名，并生成逐窗质量报告。全局总结在写入和读取时都要复验。参见[事实错误回归用例](tests/test_fact_guards.py)。
 - 重跑同一命令可恢复通过校验的转写、术语、逐窗校对、章节、综合与图文任务。超过 64,000 字符的逐窗表支持分层总结，逐层追溯原始时间窗。详见[续跑说明](README.zh.md#断点续跑与超长总结)。
-- 已通过 221 个单元测试和脚本自检。[上次技能评估记录](docs/skill-evaluation.md)包含 skill-judge `117/120（A）` 与 SkillOpt held-out gate `17/17`。
+- 已通过 223 个单元测试和脚本自检。[上次技能评估记录](docs/skill-evaluation.md)包含 skill-judge `117/120（A）` 与 SkillOpt held-out gate `17/17`。
 
 它适合长音频和长视频内容。最终报告会包含：
 

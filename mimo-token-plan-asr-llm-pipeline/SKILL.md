@@ -118,6 +118,8 @@ ASR 断点 v2 只恢复输入标识、音频 SHA-256、服务与模型参数、�
 
 必须先有校对 transcript 和已验证 Markdown。依次运行 export prompts → 保存 JSON-only batch → prepare synthesis → 保存 `manifest.json` → fixed render。禁止接受模型生成的 HTML、CSS、JavaScript、SVG 或资产路径。具体命令、schema、密度与失败合同见 `references/visual-html-report*.md`。
 
+图文阅读器须内嵌 reader_sync.js，默认不联网。保留「同步与备份」中的离线 JSON 导出与合并恢复。仅读者主动登录后同步该报告，禁止代填个人密码或上传访谈正文。配置自有 Supabase 或验证多设备时见 `references/reader-sync.md`。
+
 ## 不可破坏的约束
 
 - **MiMo Token Plan**：绝不把 `tp-` key 发到标准 MiMo 域名或 `/audio/transcriptions`；必须走 Token Plan chat-completions `input_audio` 合同。

@@ -1,5 +1,6 @@
 import importlib.util
 import copy
+import os
 import sys
 import tempfile
 import unittest
@@ -236,6 +237,32 @@ def compact_manifest():
 
 
 class VisualReaderOrchestrationTests(unittest.TestCase):
+    def test_sync_host_and_key_are_validated_together(self):
+        reader = load_visual_reader()
+        url = "https://abcdefghijklmnopqrst.supabase.co"
+        public = "sb_publishable_" + "x" * 30
+        with patch.dict(os.environ, {"SLICES_SUPABASE_URL": url,
+                                     "SLICES_SUPABASE_PUBLISHABLE_KEY": public}):
+            self.assertEqual((url, public), reader._sync_config())
+            for bad in ("", "sb_secret_" + "x" * 30, "service_role", public + '"'):
+                os.environ["SLICES_SUPABASE_PUBLISHABLE_KEY"] = bad
+                with self.assertRaises(reader.VisualStageError):
+                    reader._sync_config()
+            os.environ["SLICES_SUPABASE_PUBLISHABLE_KEY"] = public
+            os.environ["SLICES_SUPABASE_URL"] = url + ".invalid"
+            with self.assertRaises(reader.VisualStageError):
+                reader._sync_config()
+
+    def test_sync_reader_uses_one_host_and_no_privileged_credentials(self):
+        page = (SCRIPTS_DIR.parents[1] / "docs/index.html").read_text(encoding="utf-8")
+        url, public = load_visual_reader()._sync_config()
+        self.assertIn("connect-src " + url + ";", page)
+        self.assertIn('data-publishable="' + public + '"', page)
+        self.assertNotIn("sb_secret_", page)
+        self.assertNotIn("service_role", page)
+        for name in ("sync-open", "sync-export", "sync-import", "sync-auto", "sync-conflicts"):
+            self.assertEqual(page.count(f'id="{name}"'), 1)
+
     def assert_visual_failure(self, manifest, blocks=None, media_source=None):
         visual_reader = load_visual_reader()
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -317,6 +344,7 @@ class VisualReaderOrchestrationTests(unittest.TestCase):
             self.assertIn('id="reader"', html)
             self.assertNotIn('id="interview"', html)
             self.assertNotIn('id="talk-link"', html)
+            self.assertIn('id="sync-open"', html)
             self.assertIn('id="atlas"', html)
             self.assertIn('id="wall"', html)
             self.assertIn('id="note"', html)

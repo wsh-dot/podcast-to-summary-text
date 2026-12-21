@@ -34,6 +34,41 @@ time {white-space:nowrap}
 .original:hover,.primary:hover {background:var(--accent);color:white}
 .search {border-radius:50%}
 .search:hover {background:var(--wash)}
+#sync-open {color:var(--accent);position:relative;font-size:14px;font-weight:600}
+#sync-open[data-alert=true]:after {content:"";position:absolute;right:3px;top:5px;width:8px;height:8px;background:#cd501d;border-radius:50%}
+#sync {width:min(94vw,480px);padding:0 24px 18px;max-height:88dvh}
+#sync header,.sync-actions {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#sync header {position:sticky;top:0;background:white;justify-content:space-between;padding:14px 0}
+#sync h2 {font-size:22px}
+#sync h3 {font-size:16px}
+#sync-close {font-size:24px}
+#sync form {display:grid;position:static;gap:12px;padding-bottom:0}
+#sync section:not(:empty) {border-top:1px solid var(--rule);padding-top:16px;margin-top:16px}
+#sync p,#sync small {display:block;font:14px/1.6 var(--font-display);color:var(--muted);margin:5px 0}
+#sync #sync-state {background:var(--wash);color:#4136a0;border-radius:10px;padding:12px;font-weight:bold}
+#sync label,#sync button:not(#sync-close) {font-size:14px;font-weight:600}
+#sync input:not([type=checkbox]) {display:block;width:100%;border:1px solid #cdd0d8;border-radius:10px;margin-top:4px;padding:12px;font-size:16px}
+#sync input[type=checkbox] {accent-color:var(--accent);vertical-align:middle;width:18px;height:18px}
+#sync button:not(#sync-close) {padding:0 16px;border-radius:22px}
+#sync button:not(#sync-close,.primary) {background:#f3f4f8}
+#sync button.primary {background:var(--accent);color:white}
+#sync button:disabled {opacity:.55}
+#sync .variant {white-space:pre-wrap;background:#fff8db;padding:12px;max-height:180px;overflow:auto}
+#sync .sync-actions {margin:10px 0}
+#sync #sync-message {color:#894015}
+@media(max-width:860px) {
+  #sync-open span {display:none}
+  .mast .original {display:none}
+}
+@media(max-width:460px) {
+  .mast:has(#talk-link) .brand {display:none}
+  .mast:has(#talk-link) nav {margin:0 auto 0 0}
+}
+@media(max-width:355px) {
+  .mast:has(#talk-link)>div {width:99%;gap:0}
+  .mast:has(#talk-link)>div nav {gap:6px}
+  .mast:has(#talk-link) nav a {font-size:12px}
+}
 /* Chapter covers */
 .intro {padding:32px 0 25px;justify-content:space-between;align-items:flex-end}
 .intro h1,#atlas h1 {font-size:clamp(32px,3.5vw,52px);font-weight:900;line-height:1.18}
@@ -379,7 +414,7 @@ body[data-view=interview] #proof a+a {border-top:1px solid #dedbf5}
 @media print {
   .talk-chapter[hidden] {display:block!important}
   .talk-chapter {break-before:page}
-  .turn-tools,#saved-talks {display:none!important}
+  .turn-tools,#saved-talks,#sync {display:none!important}
   body {background:white;--paper:white;--ink:black;--top:0}
   .enhance,.skip,.mast,.rail,.mobile-chapter-nav,.mark,.cite,.chapter-foot,.timeline,#notes,.pic,dialog,.enter,#empty {display:none!important}
   #reader,.ready #reader .chapter-stack,.chapter-section[hidden],.tile[hidden],#wall,.copy,.ready [data-mode=timeline] .copy {display:block!important}
